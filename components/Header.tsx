@@ -3,6 +3,7 @@ import type { User } from '@supabase/supabase-js';
 import BrokerSelector from './layout/BrokerSelector';
 import ZerodhaTokenChip from './india/ZerodhaTokenChip';
 import NotificationInbox from './NotificationInbox';
+import MessagesButton from './dm/MessagesButton';
 import { useBrokerContext } from '../context/BrokerContext';
 import type { ScanStatus } from '../hooks/useScanProgress';
 
@@ -109,6 +110,9 @@ const Header: React.FC<HeaderProps> = ({ lastUpdated, onRefresh, loading, user, 
             <span>☕</span>
             <span className="hidden sm:inline">Support</span>
           </a>
+
+          {/* Messages */}
+          <MessagesButton />
 
           {/* Notification Bell */}
           <NotificationInbox onNavigate={onNavigate} />

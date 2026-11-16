@@ -172,6 +172,50 @@ interface IronGateAlert {
     created_at: string;
 }
 
+interface IronGateLevelWatch {
+    symbol: string;
+    option_type: 'CALL' | 'PUT';
+    state: 'BREAKOUT_WATCH';
+    level_state: 'AT_LEVEL' | 'IN_RANGE';
+    watch_reason: 'AT_LEVEL_UNCONFIRMED' | 'NO_1H_CLOSE_CONFIRM' | 'IN_RANGE' | null;
+    current_price: number | null;
+    level_price: number | null;
+    trigger_price: number | null;
+    dist_to_trigger_pct: number | null;
+    last_1h_close: number | null;
+    swing_high: number | null;
+    swing_low: number | null;
+    planned_stop: number | null;
+    planned_t1: number | null;
+    planned_t2: number | null;
+    sl_pct: number | null;
+    rr_value: number | null;
+    stop_too_wide: boolean;
+    tier: string | null;
+    gates_passed: string | null;
+    gate_reason: string | null;
+    st_5m_direction: 'BULLISH' | 'BEARISH' | null;
+    st_15m_direction: 'BULLISH' | 'BEARISH' | null;
+    st_1h_direction: 'BULLISH' | 'BEARISH' | null;
+    st_4h_direction: 'BULLISH' | 'BEARISH' | null;
+    execution_hint: 'READY_BUY' | 'READY_SELL' | 'WAIT' | null;
+    adx_value: number | null;
+    atr_pct: number | null;
+    rvol: number | null;
+    horizon_target: number | null;
+    horizon_move_pct: number | null;
+    horizon_confidence: 'HIGH' | 'MEDIUM' | 'LOW' | 'UNKNOWN' | null;
+    scan_id: string;
+    first_seen_at: string;
+    updated_at: string;
+}
+
+const LEVEL_WATCH_REASON_LABELS: Record<string, string> = {
+    AT_LEVEL_UNCONFIRMED: 'At level \u00b7 not broken',
+    NO_1H_CLOSE_CONFIRM: 'Through level \u00b7 waiting for 1H close',
+    IN_RANGE: 'Inside range \u00b7 no breakout',
+};
+
 interface DipWatchRow {
     symbol: string;
     option_type: 'CALL';
@@ -604,6 +648,11 @@ const PositionCard: React.FC<{
                         >
                             {isDip ? `DIP ${position.dip_gates_passed || '0/6'}` : (position.gates_passed || '0/6')} ✅
                         </span>
+                        {position.target_stage === 2 && (
+                            <span className="px-2 py-0.5 rounded-md text-[10px] font-bold text-teal-600 dark:text-teal-400 bg-teal-50 dark:bg-teal-900/20 border border-teal-200 dark:border-teal-700/30">
+                                T1 ✓ · Stage 2
+                            </span>
+                        )}
                     </div>
                     {/* P&L — prominent top right */}
                     <div className="flex-shrink-0 text-right">
@@ -625,6 +674,11 @@ const PositionCard: React.FC<{
                         <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border
                             text-teal-400 bg-teal-950/40 border-teal-600/40">
                             🟢 DIP BUY (LOCKED)
+                        </div>
+                    ) : (posState === 'WEAK' || isExecWait) ? (
+                        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border
+                            text-slate-400 bg-slate-800/30 border-slate-600/30">
+                            LOCKED · was {rec}
                         </div>
                     ) : (
                         <div className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border ${isCall
@@ -773,18 +827,22 @@ const PositionCard: React.FC<{
                                 signal_text: position.signal || '',
                                 opened_at: position.opened_at,
                             })}
-                            title={isExecWait ? `Wait — 5m or 15m ST not aligned, but you can still execute` : undefined}
+                            title={
+                                posState === 'WEAK' ? 'Signal is weak — entry conditions no longer hold'
+                                : isExecWait ? 'Signal is stale — entry conditions no longer hold'
+                                : undefined
+                            }
                             className={`px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wide transition-all flex items-center gap-1.5
-                                ${isExecReady
+                                ${(posState === 'WEAK' || isExecWait)
+                                    ? 'bg-transparent border border-slate-600/40 text-slate-500 hover:bg-slate-800/20 hover:border-slate-500/60'
+                                    : isExecReady
                                     ? 'bg-emerald-500/15 border border-emerald-500/50 text-emerald-400 hover:bg-emerald-500/25 hover:border-emerald-400/70 hover:shadow-emerald-500/20 hover:shadow-md'
-                                    : isExecWait
-                                    ? 'bg-amber-500/10 border border-amber-500/30 text-amber-400 hover:bg-amber-500/18 hover:border-amber-400/50'
                                     : isCall
                                     ? 'bg-[#00d97e]/10 border border-[#00d97e]/30 text-[#00d97e] hover:bg-[#00d97e]/20 hover:border-[#00d97e]/50'
                                     : 'bg-[#ff4757]/10 border border-[#ff4757]/30 text-[#ff4757] hover:bg-[#ff4757]/20 hover:border-[#ff4757]/50'
                                 }`}
                         >
-                            {isExecReady ? '⚡' : isExecWait ? '⏸' : '⚡'} Execute {position.option_type?.toUpperCase()}
+                            {(posState === 'WEAK' || isExecWait) ? '⏸' : isExecReady ? '⚡' : '⚡'} Execute {position.option_type?.toUpperCase()}
                         </button>
                     </div>
                 </div>
@@ -1004,6 +1062,157 @@ const DipWatchChip: React.FC<{ row: DipWatchRow }> = ({ row }) => {
     );
 };
 
+// ─── LEVEL WATCH CARD ────────────────────────────────────────
+
+const LevelWatchCard: React.FC<{ row: IronGateLevelWatch }> = ({ row }) => {
+    const isCall = row.option_type === 'CALL';
+    const dist = row.dist_to_trigger_pct;
+    const beyondTrigger = dist != null && dist <= 0;
+
+    return (
+        <div className="relative bg-white dark:bg-[#0d1117] rounded-2xl overflow-hidden border border-amber-500/20 dark:border-amber-700/20 hover:border-amber-500/40 dark:hover:border-amber-600/30 transition-all duration-300 group shadow-sm dark:shadow-none">
+            {/* Neutral amber accent bar */}
+            <div className="absolute left-0 top-0 bottom-0 w-[3px] rounded-l-2xl bg-amber-500/50" />
+            <div className="h-px w-full bg-gradient-to-r from-transparent via-amber-500/20 to-transparent" />
+
+            <div className="pl-5 pr-4 pt-4 pb-4 space-y-3">
+                {/* Row 1: Symbol + Badges */}
+                <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-[22px] font-black text-slate-900 dark:text-white tracking-tight leading-none">{row.symbol}</span>
+                        <span className={`px-2 py-0.5 rounded-md text-[10px] font-black border ${isCall ? 'text-[#00d97e] bg-[#00d97e]/10 border-[#00d97e]/30' : 'text-[#ff4757] bg-[#ff4757]/10 border-[#ff4757]/30'}`}>
+                            {row.option_type}
+                        </span>
+                        {row.tier && (
+                            <span className={`px-2 py-0.5 rounded-md text-[10px] font-black border ${row.tier.includes('+') ? 'text-amber-600 dark:text-amber-300 bg-amber-100 dark:bg-amber-900/30 border-amber-300 dark:border-amber-600/40' : 'text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800/60 border-slate-300 dark:border-slate-600/60'}`}>
+                                {row.tier}
+                            </span>
+                        )}
+                        {row.gates_passed && (
+                            <span className="px-2 py-0.5 rounded-md text-[10px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800/30">
+                                {row.gates_passed} ✅
+                            </span>
+                        )}
+                        <LifecycleBadge gateReason={row.gate_reason} />
+                    </div>
+                </div>
+
+                {/* Row 2: Watch badge + reason */}
+                <div className="flex flex-wrap items-center gap-2">
+                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border
+                        text-amber-500 bg-amber-950/30 border-amber-600/30">
+                        👀 WATCH · NOT LOCKED
+                    </div>
+                    {row.watch_reason && (
+                        <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold border
+                            text-slate-400 bg-slate-800/30 border-slate-600/30">
+                            {LEVEL_WATCH_REASON_LABELS[row.watch_reason] || row.watch_reason}
+                        </div>
+                    )}
+                </div>
+
+                {/* Row 3: Key line — trigger price */}
+                <div className="space-y-1">
+                    <div className="flex items-baseline gap-2 flex-wrap">
+                        <span className="text-lg font-black text-white">
+                            {isCall ? 'Needs > ' : 'Needs < '}{fmt(row.trigger_price)}
+                        </span>
+                        {dist != null && (
+                            <span className={`text-sm font-bold font-mono ${beyondTrigger ? 'text-amber-400' : 'text-slate-400'}`}>
+                                {beyondTrigger
+                                    ? 'beyond trigger \u2014 waiting for 1H close'
+                                    : `${Math.abs(dist).toFixed(2)}% away`
+                                }
+                            </span>
+                        )}
+                    </div>
+                    <div className="flex items-center gap-3 text-[11px] font-mono font-bold text-slate-500">
+                        <span>Level {fmt(row.level_price)}</span>
+                        <span className="text-slate-700">·</span>
+                        <span>Now {fmt(row.current_price)}</span>
+                        <span className="text-slate-700">·</span>
+                        <span>Last 1H close {fmt(row.last_1h_close)}</span>
+                    </div>
+                </div>
+
+                {/* Row 4: Supertrend alignment */}
+                <div className="flex items-center gap-3 text-[10px] font-bold">
+                    {(['5m', '15m', '1h', '4h'] as const).map(tf => {
+                        const dir = (row as any)[`st_${tf}_direction`] as string | null;
+                        return (
+                            <span key={tf} className={`${dirColor(dir)}`}>
+                                {tf.toUpperCase()}: {dir || '—'}
+                            </span>
+                        );
+                    })}
+                    {row.adx_value != null && (
+                        <span className={`${adxColor(row.adx_value)}`}>
+                            ADX {row.adx_value.toFixed(0)}
+                        </span>
+                    )}
+                    {row.atr_pct != null && (
+                        <span className="text-slate-500">ATR {row.atr_pct.toFixed(2)}%</span>
+                    )}
+                    {row.rvol != null && (
+                        <span className={`${row.rvol >= 1.5 ? 'text-emerald-400' : 'text-slate-500'}`}>
+                            RVOL {row.rvol.toFixed(1)}x
+                        </span>
+                    )}
+                </div>
+
+                {/* Row 5: "If it confirms" row */}
+                <div className="border-t border-gray-200 dark:border-[#1a1f2e] pt-2.5 space-y-1">
+                    <span className="text-[9px] font-black uppercase tracking-widest text-slate-600 block">If it confirms</span>
+                    <div className="flex items-center gap-3 flex-wrap text-[11px] font-mono font-bold">
+                        <span className="text-red-400">Stop {fmt(row.planned_stop)} {row.sl_pct != null ? `(${row.sl_pct.toFixed(1)}%)` : ''}</span>
+                        <span className="text-slate-700">·</span>
+                        <span className="text-emerald-400">T1 {fmt(row.planned_t1)}</span>
+                        <span className="text-slate-700">·</span>
+                        <span className="text-emerald-400">T2 {fmt(row.planned_t2)}</span>
+                        {row.rr_value != null && (
+                            <>
+                                <span className="text-slate-700">·</span>
+                                <span className="text-slate-400">R:R 1:{row.rr_value.toFixed(1)}</span>
+                            </>
+                        )}
+                        {row.stop_too_wide && (
+                            <span className="px-1.5 py-0.5 rounded text-[9px] font-black border text-amber-400 bg-amber-900/20 border-amber-700/30">
+                                stop too wide
+                            </span>
+                        )}
+                    </div>
+                </div>
+
+                {/* Row 6: Horizon outlook */}
+                {row.horizon_target != null && (
+                    <div className="flex items-center gap-2 flex-wrap text-[10px] font-bold">
+                        <span className="text-[9px] font-black uppercase tracking-widest text-slate-600">30D</span>
+                        <span className="font-mono text-white">{fmt(row.horizon_target)}</span>
+                        {row.horizon_move_pct != null && (
+                            <span className={`font-mono ${isCall ? 'text-[#00d97e]' : 'text-[#ff4757]'}`}>+{row.horizon_move_pct.toFixed(1)}%</span>
+                        )}
+                        {row.horizon_confidence && row.horizon_confidence !== 'UNKNOWN' && (
+                            <span className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase border ${
+                                row.horizon_confidence === 'HIGH' ? 'text-[#00d97e] bg-[#00d97e]/10 border-[#00d97e]/25' :
+                                row.horizon_confidence === 'MEDIUM' ? 'text-amber-400 bg-amber-400/10 border-amber-400/25' :
+                                'text-slate-500 bg-slate-500/10 border-slate-500/25'
+                            }`}>
+                                {row.horizon_confidence}
+                            </span>
+                        )}
+                    </div>
+                )}
+
+                {/* Row 7: Footer */}
+                <div className="flex items-center justify-between text-[9px] text-slate-600 font-bold pt-2 border-t border-gray-200 dark:border-[#1a1f2e]">
+                    <span>Watching since {timeSince(row.first_seen_at)}</span>
+                    <span>Updated {timeSince(row.updated_at)}</span>
+                </div>
+            </div>
+        </div>
+    );
+};
+
 // ═══════════════════════════════════════════════════════════════
 // MAIN COMPONENT
 // ═══════════════════════════════════════════════════════════════
@@ -1039,7 +1248,7 @@ const IronGateTracker: React.FC<{ onExecute?: (signal: OptionSignal) => void; ro
     const [loadingHistory, setLoadingHistory] = useState(true);
     const [closingPosition, setClosingPosition] = useState<IronGatePosition | null>(null);
     const [isClosing, setIsClosing] = useState(false);
-    const [activeSection, setActiveSection] = useState<'positions' | 'history' | 'late'>('positions');
+    const [activeSection, setActiveSection] = useState<'positions' | 'history' | 'late' | 'level'>('positions');
     const [lateAlerts, setLateAlerts] = useState<IronGateAlert[]>([]);
     const [loadingLate, setLoadingLate] = useState(true);
     const [lateError, setLateError] = useState<string | null>(null);
@@ -1065,6 +1274,9 @@ const IronGateTracker: React.FC<{ onExecute?: (signal: OptionSignal) => void; ro
     // DIP WATCH data
     const [dipWatch, setDipWatch] = useState<DipWatchRow[]>([]);
     const [dipWatchOpen, setDipWatchOpen] = useState(false);
+    // LEVEL WATCH data
+    const [levelWatch, setLevelWatch] = useState<IronGateLevelWatch[]>([]);
+    const [loadingLevel, setLoadingLevel] = useState(true);
     const [webhookStatus, setWebhookStatus] = useState<'idle' | 'triggering' | 'ok' | 'err'>('idle');
     const [lastTriggeredTime, setLastTriggeredTime] = useState<string | null>(null);
     const [firedTimes, setFiredTimes] = useState<Set<string>>(new Set());
@@ -1204,10 +1416,29 @@ const IronGateTracker: React.FC<{ onExecute?: (signal: OptionSignal) => void; ro
         }
     };
 
-    useEffect(() => { fetchConfig(); fetchPositions(); fetchHistory(); fetchLateAlerts(); fetchDipWatch(); }, []);
+    const fetchLevelWatch = async () => {
+        setLoadingLevel(true);
+        const { data, error } = await supabase
+            .from('iron_gate_level_watch')
+            .select('*');
+        if (!error && data) {
+            // Sort: AT_LEVEL before IN_RANGE, then by dist_to_trigger_pct ascending
+            const sorted = (data as IronGateLevelWatch[]).sort((a, b) => {
+                const stateOrder = (s: string | null) => s === 'AT_LEVEL' ? 0 : 1;
+                const so = stateOrder(a.level_state) - stateOrder(b.level_state);
+                if (so !== 0) return so;
+                return (a.dist_to_trigger_pct ?? 999) - (b.dist_to_trigger_pct ?? 999);
+            });
+            setLevelWatch(sorted);
+        }
+        setLoadingLevel(false);
+    };
+
+    useEffect(() => { fetchConfig(); fetchPositions(); fetchHistory(); fetchLateAlerts(); fetchDipWatch(); fetchLevelWatch(); }, []);
     useEffect(() => { const i = setInterval(fetchPositions, 30000); return () => clearInterval(i); }, []);
     useEffect(() => { const i = setInterval(fetchLateAlerts, 60000); return () => clearInterval(i); }, []);
     useEffect(() => { const i = setInterval(fetchDipWatch, 60000); return () => clearInterval(i); }, []);
+    useEffect(() => { const i = setInterval(fetchLevelWatch, 30000); return () => clearInterval(i); }, []);
 
     // Auto-disable TODAY filter if no positions were opened today
     useEffect(() => {
@@ -1276,7 +1507,7 @@ const IronGateTracker: React.FC<{ onExecute?: (signal: OptionSignal) => void; ro
     const filters = [
         { label: 'STRONG BUY', icon: '🔥', test: (p: IronGatePosition) => resolveSignalState(p) === 'STRONG_BUY', color: 'text-[#00d97e]', ring: 'ring-[#00d97e]', bg: 'bg-[#00d97e]/5 border-[#00d97e]/20', activeBg: 'bg-[#00d97e]/15 border-[#00d97e]/40' },
         { label: 'BUY', icon: '✅', test: (p: IronGatePosition) => resolveSignalState(p) === 'BUY', color: 'text-emerald-600 dark:text-emerald-400', ring: 'ring-emerald-500', bg: 'bg-emerald-50 dark:bg-emerald-900/10 border-emerald-200 dark:border-emerald-800/20', activeBg: 'bg-emerald-100 dark:bg-emerald-900/25 border-emerald-300 dark:border-emerald-700/40' },
-        { label: 'DIP BUY', icon: '🟢', test: (p: IronGatePosition) => (p.setup_type ?? 'BREAKOUT') === 'DIP', color: 'text-teal-400', ring: 'ring-teal-500', bg: 'bg-teal-900/10 border-teal-800/20', activeBg: 'bg-teal-900/25 border-teal-700/40' },
+        { label: 'DIP BUY', icon: '🟢', test: (p: IronGatePosition) => resolveSignalState(p) === 'DIP_BUY', color: 'text-teal-400', ring: 'ring-teal-500', bg: 'bg-teal-900/10 border-teal-800/20', activeBg: 'bg-teal-900/25 border-teal-700/40' },
         { label: 'STRONG SELL', icon: '🔥', test: (p: IronGatePosition) => resolveSignalState(p) === 'STRONG_SELL', color: 'text-[#ff4757]', ring: 'ring-[#ff4757]', bg: 'bg-[#ff4757]/5 border-[#ff4757]/20', activeBg: 'bg-[#ff4757]/15 border-[#ff4757]/40' },
         { label: 'SELL', icon: '✅', test: (p: IronGatePosition) => resolveSignalState(p) === 'SELL', color: 'text-red-600 dark:text-red-400', ring: 'ring-red-500', bg: 'bg-red-50 dark:bg-red-900/10 border-red-200 dark:border-red-800/20', activeBg: 'bg-red-100 dark:bg-red-900/25 border-red-300 dark:border-red-700/40' },
     ];
@@ -1292,8 +1523,6 @@ const IronGateTracker: React.FC<{ onExecute?: (signal: OptionSignal) => void; ro
     const filteredPositions = positions.filter(p => {
         if (todayOnly && new Date(p.opened_at).toDateString() !== todayStr) return false;
         if (signalFilter && !filters.find(f => f.label === signalFilter)?.test(p)) return false;
-        // When a signal filter is active (STRONG BUY, BUY, etc.), exclude stale positions
-        if (signalFilter && p.execution_hint === 'WAIT') return false;
         if (executionFilter === 'READY' && p.execution_hint !== 'READY_BUY' && p.execution_hint !== 'READY_SELL') return false;
         if (holdFilter && p.position_state !== 'HOLD') return false;
         if (weakFilter && p.position_state !== 'WEAK') return false;
@@ -1359,6 +1588,12 @@ const IronGateTracker: React.FC<{ onExecute?: (signal: OptionSignal) => void; ro
                                         <span className="text-[9px] text-slate-500 font-mono">{breakoutCount} BRK · {dipCount} DIP</span>
                                     )}
                                 </div>
+                                {levelWatch.length > 0 && (
+                                    <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-gray-100 dark:bg-[#111620] border border-amber-500/20 dark:border-amber-700/20 text-xs font-bold">
+                                        <span className="text-amber-500">At level</span>
+                                        <span className="text-amber-400 font-black text-sm">{levelWatch.length}</span>
+                                    </div>
+                                )}
                                 <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-gray-100 dark:bg-[#111620] border border-gray-200 dark:border-[#1e2430] text-xs font-bold">
                                     <span className="text-slate-500">In Profit</span>
                                     <span className={`font-black text-sm ${profitCount > 0 ? 'text-[#00d97e]' : 'text-slate-400'}`}>{profitCount}/{positions.length}</span>
@@ -1429,6 +1664,7 @@ const IronGateTracker: React.FC<{ onExecute?: (signal: OptionSignal) => void; ro
                             { id: 'positions', label: `Positions (${versionBase.length})`, icon: 'radar', color: 'bg-blue-600 shadow-blue-600/25', badge: null },
                             { id: 'history',   label: `History (${history.length})`,   icon: 'history', color: 'bg-violet-600 shadow-violet-600/25', badge: null },
                             { id: 'late',      label: 'Late / Extended',               icon: 'warning', color: 'bg-amber-600 shadow-amber-600/25', badge: lateAlerts.length > 0 ? lateAlerts.length : null },
+                            { id: 'level',     label: `At Level (${levelWatch.length})`, icon: 'visibility', color: 'bg-amber-500 shadow-amber-500/25', badge: null },
                         ].map(tab => (
                             <button key={tab.id} onClick={() => setActiveSection(tab.id as any)}
                                 className={`px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition-all flex items-center gap-1.5 ${activeSection === tab.id ? `${tab.color} text-white shadow-lg` : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-300'}`}>
@@ -1488,7 +1724,7 @@ const IronGateTracker: React.FC<{ onExecute?: (signal: OptionSignal) => void; ro
 
                                     {/* Tier / signal filters — clicking any clears TODAY */}
                                     {filters.map(f => {
-                                        const count = versionBase.filter(p => f.test(p) && p.execution_hint !== 'WAIT').length;
+                                        const count = versionBase.filter(p => f.test(p)).length;
                                         const isActive = signalFilter === f.label;
                                         return (
                                             <button key={f.label} onClick={() => { if (count === 0) return; setTodayOnly(false); setSignalFilter(isActive ? null : f.label); }}
@@ -1880,6 +2116,34 @@ const IronGateTracker: React.FC<{ onExecute?: (signal: OptionSignal) => void; ro
                     </div>
                 )}
 
+
+                {/* ── AT LEVEL ── */}
+                {activeSection === 'level' && (
+                    <div>
+                        <div className="flex items-center gap-2 px-4 py-3 mb-4 rounded-xl bg-amber-900/15 border border-amber-700/30 text-amber-400 text-[11px] font-bold">
+                            <span className="text-base">👀</span>
+                            6/6 signals waiting at a level. Not locked, not tradeable from here — watch only.
+                        </div>
+
+                        {loadingLevel ? (
+                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                                {[1, 2, 3].map(i => <PositionSkeleton key={i} />)}
+                            </div>
+                        ) : levelWatch.length === 0 ? (
+                            <div className="text-center py-24 bg-gray-50 dark:bg-[#0d1117] rounded-2xl border border-gray-200 dark:border-[#1e2430]">
+                                <div className="text-4xl mb-4">👀</div>
+                                <h3 className="text-base font-black text-slate-900 dark:text-white uppercase tracking-tight mb-2">Nothing waiting at a level right now</h3>
+                                <p className="text-slate-600 text-sm">Signals that pass 6/6 gates but haven't broken their level will appear here.</p>
+                            </div>
+                        ) : (
+                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                                {levelWatch.map(row => (
+                                    <LevelWatchCard key={`${row.symbol}-${row.option_type}-${row.scan_id}`} row={row} />
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                )}
 
                 {/* ── LATE / EXTENDED ── */}
                 {activeSection === 'late' && (

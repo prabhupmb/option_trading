@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { supabase } from '../services/supabase';
+import { useDM } from './dm/DMProvider';
 
 // ─── TYPES ─────────────────────────────────────────────────
 
@@ -100,6 +101,7 @@ const AdminPresence: React.FC = () => {
   const [todayUsers, setTodayUsers] = useState<TodayUser[]>([]);
   const [now, setNow] = useState(() => Date.now());
   const [lastFetched, setLastFetched] = useState<Date>(new Date());
+  const { startConversation, openThread, setDrawerOpen, userId: myUserId } = useDM();
 
   // ─── DATA FETCHING ─────────────────────────────────────
 
@@ -201,6 +203,14 @@ const AdminPresence: React.FC = () => {
   const liveTradeCount = liveUsers.filter(u => u.mode?.toUpperCase() === 'LIVE').length;
   const todayCount = todayUsers.length;
 
+  const handleMessage = useCallback(async (userId: string) => {
+    const convId = await startConversation(userId);
+    if (convId) {
+      await openThread(convId);
+      setDrawerOpen(true);
+    }
+  }, [startConversation, openThread, setDrawerOpen]);
+
   // ─── RENDER ────────────────────────────────────────────
 
   return (
@@ -272,22 +282,24 @@ const AdminPresence: React.FC = () => {
             ) : (
               <div className="bg-[#0f1219] border border-white/5 rounded-2xl overflow-hidden">
                 {/* Desktop header */}
-                <div className="hidden md:grid grid-cols-[2fr_1.5fr_1fr_1fr] gap-4 px-5 py-3 border-b border-white/5 text-[10px] font-black text-slate-600 uppercase tracking-widest">
+                <div className="hidden md:grid grid-cols-[2fr_1.5fr_1fr_1fr_auto] gap-4 px-5 py-3 border-b border-white/5 text-[10px] font-black text-slate-600 uppercase tracking-widest">
                   <span>User</span>
                   <span>Currently on</span>
                   <span>Session</span>
                   <span>Last seen</span>
+                  <span className="w-9" />
                 </div>
 
                 {liveUsers.map(u => {
                   const elapsed = now - new Date(u.last_seen).getTime();
                   const sessionMs = now - new Date(u.session_started_at).getTime();
                   const isIdle = u.status === 'idle';
+                  const isMe = u.user_id === myUserId;
 
                   return (
                     <div
                       key={u.user_id}
-                      className="grid grid-cols-1 md:grid-cols-[2fr_1.5fr_1fr_1fr] gap-2 md:gap-4 px-5 py-4 border-b border-white/5 last:border-b-0 hover:bg-white/[0.02] transition-colors items-center"
+                      className="grid grid-cols-1 md:grid-cols-[2fr_1.5fr_1fr_1fr_auto] gap-2 md:gap-4 px-5 py-4 border-b border-white/5 last:border-b-0 hover:bg-white/[0.02] transition-colors items-center"
                     >
                       <UserCell
                         name={u.name}
@@ -302,6 +314,17 @@ const AdminPresence: React.FC = () => {
                         <span className="text-xs font-mono font-bold text-slate-300 tabular-nums">{fmtDuration(sessionMs)}</span>
                       </div>
                       <LastSeenCell elapsed={elapsed} isIdle={isIdle} />
+                      <div className="md:pl-0 pl-12">
+                        {!isMe && (
+                          <button
+                            onClick={() => handleMessage(u.user_id)}
+                            className="w-8 h-8 flex items-center justify-center rounded-lg text-zinc-600 hover:text-emerald-400 hover:bg-emerald-500/10 transition-colors"
+                            title={`Message ${u.name}`}
+                          >
+                            <span className="material-symbols-outlined text-lg">chat</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
                   );
                 })}
@@ -333,11 +356,12 @@ const AdminPresence: React.FC = () => {
             ) : (
               <div className="bg-[#0f1219] border border-white/5 rounded-2xl overflow-hidden">
                 {/* Desktop header */}
-                <div className="hidden md:grid grid-cols-[2fr_1.5fr_1fr_1fr] gap-4 px-5 py-3 border-b border-white/5 text-[10px] font-black text-slate-600 uppercase tracking-widest">
+                <div className="hidden md:grid grid-cols-[2fr_1.5fr_1fr_1fr_auto] gap-4 px-5 py-3 border-b border-white/5 text-[10px] font-black text-slate-600 uppercase tracking-widest">
                   <span>User</span>
                   <span>Currently on</span>
                   <span>First seen</span>
                   <span>Last seen</span>
+                  <span className="w-9" />
                 </div>
 
                 {todayUsers.map(u => {
@@ -346,11 +370,12 @@ const AdminPresence: React.FC = () => {
                   const dotColor = u.is_active ? 'emerald' : u.is_idle ? 'amber' : 'slate';
                   const isIdle = u.is_idle;
                   const elapsedMs = u.seconds_since_seen * 1000;
+                  const isMe = u.user_id === myUserId;
 
                   return (
                     <div
                       key={u.user_id}
-                      className="grid grid-cols-1 md:grid-cols-[2fr_1.5fr_1fr_1fr] gap-2 md:gap-4 px-5 py-4 border-b border-white/5 last:border-b-0 hover:bg-white/[0.02] transition-colors items-center"
+                      className="grid grid-cols-1 md:grid-cols-[2fr_1.5fr_1fr_1fr_auto] gap-2 md:gap-4 px-5 py-4 border-b border-white/5 last:border-b-0 hover:bg-white/[0.02] transition-colors items-center"
                     >
                       <UserCell
                         name={name}
@@ -367,6 +392,17 @@ const AdminPresence: React.FC = () => {
                         </span>
                       </div>
                       <LastSeenCell elapsed={elapsedMs} isIdle={isIdle} isOffline={!u.is_active && !u.is_idle} />
+                      <div className="md:pl-0 pl-12">
+                        {!isMe && (
+                          <button
+                            onClick={() => handleMessage(u.user_id)}
+                            className="w-8 h-8 flex items-center justify-center rounded-lg text-zinc-600 hover:text-emerald-400 hover:bg-emerald-500/10 transition-colors"
+                            title={`Message ${name}`}
+                          >
+                            <span className="material-symbols-outlined text-lg">chat</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
                   );
                 })}
