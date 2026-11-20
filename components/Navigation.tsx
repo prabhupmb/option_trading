@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { UserRole, AccessLevel } from '../types';
 
-export type View = 'signals' | 'smart-feed' | 'structure' | 'portfolio' | 'quick-trade' | 'auto-trade' | 'iron-gate' | 'iron-gate-day' | 'ai-hub' | 'chat' | 'watchlist' | 'history' | 'settings' | 'admin' | 'faq' | 'trending' | 'market-news' | 'stage-tracker' | 'lifecycle' | 'india-signals' | 'disclosure' | 'presence';
+export type View = 'signals' | 'smart-feed' | 'structure' | 'portfolio' | 'quick-trade' | 'auto-trade' | 'iron-gate' | 'iron-gate-day' | 'ai-hub' | 'chat' | 'watchlist' | 'history' | 'settings' | 'admin' | 'faq' | 'trending' | 'market-news' | 'stage-tracker' | 'lifecycle' | 'india-signals' | 'disclosure' | 'presence' | 'robinhood';
 
 interface NavItem { id: View; label: string; icon: string }
 interface NavGroup { key: string; label: string; icon: string; items: NavItem[]; adminOnly?: boolean }
@@ -46,6 +46,7 @@ const Navigation: React.FC<NavigationProps> = ({ activeView, onNavigate, user, o
         key: 'trading', label: 'Trading', icon: 'swap_vert',
         items: [
           { id: 'portfolio', label: 'Portfolio', icon: 'analytics' },
+          { id: 'robinhood', label: 'Robinhood', icon: 'account_balance' },
           ...(isAdmin ? [{ id: 'quick-trade' as View, label: 'Quick Trade', icon: 'bolt' }] : []),
           { id: 'auto-trade', label: 'Auto-Trade', icon: 'smart_toy' },
         ],
@@ -72,7 +73,7 @@ const Navigation: React.FC<NavigationProps> = ({ activeView, onNavigate, user, o
 
     // For non-admin, filter out items they shouldn't see
     if (!isAdmin) {
-      const allowed: View[] = ['signals', 'smart-feed', 'structure', 'lifecycle', 'india-signals', 'portfolio', 'auto-trade', 'chat', 'settings', 'faq', 'trending', 'market-news'];
+      const allowed: View[] = ['signals', 'smart-feed', 'structure', 'lifecycle', 'india-signals', 'portfolio', 'robinhood', 'auto-trade', 'chat', 'settings', 'faq', 'trending', 'market-news'];
       return base.map(g => ({ ...g, items: g.items.filter(i => allowed.includes(i.id)) })).filter(g => g.items.length > 0);
     }
 
@@ -134,7 +135,7 @@ const Navigation: React.FC<NavigationProps> = ({ activeView, onNavigate, user, o
           <div className="flex items-center justify-center gap-2">
             <span className={`material-symbols-outlined text-sm ${trialDaysLeft <= 2 ? 'text-red-400' : 'text-amber-400'}`}>timer</span>
             <span className={`text-xs font-bold ${trialDaysLeft <= 2 ? 'text-red-400' : 'text-amber-400'}`}>
-              {trialDaysLeft} {trialDaysLeft === 1 ? 'day' : 'days'} left in trial
+              Free trial: {trialDaysLeft} {trialDaysLeft === 1 ? 'day' : 'days'} left
             </span>
           </div>
         </div>

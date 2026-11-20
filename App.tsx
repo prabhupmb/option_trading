@@ -54,6 +54,7 @@ import { hasAcceptedCurrentDisclaimer } from './services/disclaimer';
 import DisclaimerGate from './components/DisclaimerGate';
 import DisclaimerPage from './components/DisclaimerPage';
 import AdminPresence from './components/AdminPresence';
+import RobinhoodPage from './components/RobinhoodPage';
 import MarketPulse from './components/MarketPulse';
 import MarketMoodBanner from './components/MarketMoodBanner';
 import { DMProvider } from './components/dm/DMProvider';
@@ -905,6 +906,8 @@ const App: React.FC = () => {
             </div>
           ) : currentView === 'portfolio' ? (
             <PortfolioErrorBoundary><PortfolioPage onNavigate={setCurrentView} /></PortfolioErrorBoundary>
+          ) : currentView === 'robinhood' ? (
+            <RobinhoodPage />
           ) : currentView === 'ai-hub' ? (
             <div className="flex-1 overflow-hidden relative flex flex-col">
               <AIHub />
