@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { supabase } from '../services/supabase';
 
 interface TrialExpiredPageProps {
     onSignOut: () => void;
@@ -11,9 +12,26 @@ const TrialExpiredPage: React.FC<TrialExpiredPageProps> = ({ onSignOut, userEmai
     const [requestSent, setRequestSent] = useState(false);
     const [sending, setSending] = useState(false);
 
+    // Check if a pending request already exists
+    useEffect(() => {
+        if (!userId) return;
+        supabase.from('upgrade_requests').select('id')
+            .eq('user_id', userId).eq('status', 'pending')
+            .limit(1).maybeSingle()
+            .then(({ data }) => { if (data) setRequestSent(true); });
+    }, [userId]);
+
     const handleRequestUpgrade = async () => {
         setSending(true);
         try {
+            // Double-check no pending request exists
+            if (userId) {
+                const { data: existing } = await supabase.from('upgrade_requests').select('id')
+                    .eq('user_id', userId).eq('status', 'pending')
+                    .limit(1).maybeSingle();
+                if (existing) { setRequestSent(true); setSending(false); return; }
+            }
+
             const response = await fetch('https://prabhupadala01.app.n8n.cloud/webhook/upgrade-request', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },

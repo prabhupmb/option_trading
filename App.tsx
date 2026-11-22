@@ -728,6 +728,33 @@ const App: React.FC = () => {
     return <AccessDeniedPage onSignOut={signOut} userEmail={verificationData.email || user?.email || undefined} message={verificationData.message} />;
   }
 
+  // Pending Approval
+  if (verificationStatus === 'pending_approval') {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-800 flex items-center justify-center p-6 relative overflow-hidden">
+        <div className="absolute inset-0 overflow-hidden pointer-events-none">
+          <div className="absolute -top-40 -right-40 w-96 h-96 bg-blue-500/10 rounded-full blur-3xl animate-pulse" />
+        </div>
+        <div className="relative w-full max-w-md text-center">
+          <div className="inline-flex items-center justify-center mb-6">
+            <div className="bg-blue-500/10 border-blue-500/20 p-5 rounded-2xl border">
+              <span className="material-symbols-outlined text-blue-400 text-5xl">hourglass_top</span>
+            </div>
+          </div>
+          <h1 className="text-3xl font-black tracking-tight mb-3 text-white">Pending Approval</h1>
+          <p className="text-slate-400 text-sm mb-6">Your account is being reviewed by an admin. You'll get access shortly.</p>
+          {(verificationData.email || user?.email) && (
+            <p className="text-slate-500 text-xs mb-6">Signed in as <span className="text-slate-300 font-medium">{verificationData.email || user?.email}</span></p>
+          )}
+          <button onClick={signOut} className="w-full flex items-center justify-center gap-2 bg-white/5 hover:bg-white/10 text-white font-medium py-3 px-6 rounded-xl border border-white/10 transition-all duration-200 active:scale-[0.98]">
+            <span className="material-symbols-outlined text-lg">logout</span>
+            <span className="text-sm">Sign Out & Switch Account</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   // Trial Expired
   if (verificationStatus === 'trial_expired') {
     return <TrialExpiredPage onSignOut={signOut} userEmail={verificationData.email || user?.email || undefined} userId={user?.id} fullName={user?.user_metadata?.full_name} />;

@@ -3,7 +3,7 @@ import { supabase } from './supabase';
 import type { Session, User } from '@supabase/supabase-js';
 import { UserRole, AccessLevel } from '../types';
 
-export type VerificationStatus = 'idle' | 'verifying' | 'allowed' | 'signup' | 'denied' | 'unauthorized' | 'trial_expired';
+export type VerificationStatus = 'idle' | 'verifying' | 'allowed' | 'signup' | 'denied' | 'unauthorized' | 'trial_expired' | 'pending_approval';
 
 const isTrialEligible = (role?: string, accessLevel?: string): boolean =>
     role !== 'admin' && accessLevel !== 'trade';
@@ -167,11 +167,11 @@ export function useAuth() {
             setProfileError(null);
 
             if (profileData.is_active === false) {
-                // Inactive user — block access
-                setVerificationStatus('trial_expired');
+                // Inactive user — pending admin approval, never trial_expired
+                setVerificationStatus('pending_approval');
                 setVerificationData({
                     email,
-                    message: 'Your 15-day free trial has ended. Please contact admin for access.',
+                    message: 'Your account is pending admin approval.',
                 });
                 return;
             }
@@ -179,7 +179,9 @@ export function useAuth() {
             // Active user — set up access
             const userRole = profileData.role as UserRole;
             const userAccessLevel = profileData.access_level as AccessLevel;
-            const trialEligible = isTrialEligible(userRole, userAccessLevel);
+            // Trial expires only for active signal-tier users with a set end date
+            const trialEligible = userAccessLevel === 'signal' && userRole !== 'admin'
+                && profileData.trial_ends_at != null;
             const daysLeft = trialEligible
                 ? getTrialDaysLeft(profileData.trial_ends_at)
                 : undefined;

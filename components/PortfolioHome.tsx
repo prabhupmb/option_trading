@@ -31,7 +31,15 @@ interface PfPosition {
   holdings_updated_at: string; levels_updated_at: string | null;
 }
 
-interface Snap { ts: string; total_value: number; net_value: number | null; partial: boolean }
+interface ValueHistory {
+  range: string; tf: string;
+  session_date: string | null;
+  margin_balance: number;
+  baseline_value: number | null; baseline_net: number | null;
+  last_value: number | null; last_net: number | null;
+  change: number | null; change_pct: number | null; net_change_pct: number | null;
+  points: { t: string; v: number; n: number }[];
+}
 
 // ═══════════════════════════════════════════════════════════════
 // Helpers
@@ -82,17 +90,62 @@ const ago = (d: string|null): string => {
 
 type Range = '1D'|'1W'|'1M'|'3M'|'1Y'|'ALL';
 
-const rangeStart = (r: Range): string|null => {
-  if (r === 'ALL') return null;
-  const now = new Date();
-  if (r === '1D') {
-    const et = new Date(now.toLocaleString('en-US',{timeZone:'America/New_York'}));
-    const diff = now.getTime() - et.getTime();
-    const d = new Date(et.getFullYear(), et.getMonth(), et.getDate(), 4, 0, 0);
-    return new Date(d.getTime() + diff).toISOString();
+const isMarketOpen = (): boolean => {
+  const et = new Date(new Date().toLocaleString('en-US',{timeZone:'America/New_York'}));
+  const day = et.getDay();
+  if (day===0||day===6) return false;
+  const m = et.getHours()*60+et.getMinutes();
+  return m>=570 && m<960; // 9:30–16:00
+};
+
+const nyTodayStr = (): string => {
+  const et = new Date(new Date().toLocaleString('en-US',{timeZone:'America/New_York'}));
+  return `${et.getFullYear()}-${String(et.getMonth()+1).padStart(2,'0')}-${String(et.getDate()).padStart(2,'0')}`;
+};
+
+const fmtHoverTime = (t: string, range: Range): string => {
+  // t is NY wall clock "YYYY-MM-DDTHH:mm" — parse without timezone conversion
+  const [datePart, timePart] = t.split('T');
+  if (range === '1D') {
+    if (!timePart) return t;
+    const [hStr, mStr] = timePart.split(':');
+    const h = parseInt(hStr), m = mStr;
+    const ampm = h >= 12 ? 'PM' : 'AM';
+    const h12 = h === 0 ? 12 : h > 12 ? h - 12 : h;
+    return `${h12}:${m} ${ampm}`;
   }
-  const days: Record<string,number> = {'1W':7,'1M':30,'3M':90,'1Y':365};
-  return new Date(now.getTime() - (days[r]??365)*864e5).toISOString();
+  if (range === '1W' || range === '1M') {
+    const [y, mo, d] = datePart.split('-');
+    const dateObj = new Date(parseInt(y), parseInt(mo)-1, parseInt(d));
+    const dayName = dateObj.toLocaleDateString('en-US',{weekday:'short'});
+    const monthName = dateObj.toLocaleDateString('en-US',{month:'short'});
+    let timeStr = '';
+    if (timePart) {
+      const [hStr, mStr] = timePart.split(':');
+      const h = parseInt(hStr), ampm = h >= 12 ? 'PM' : 'AM';
+      const h12 = h === 0 ? 12 : h > 12 ? h - 12 : h;
+      timeStr = `, ${h12}:${mStr} ${ampm}`;
+    }
+    return `${dayName} ${monthName} ${parseInt(d)}${timeStr}`;
+  }
+  // 3M, 1Y, ALL
+  const [y, mo, d] = datePart.split('-');
+  const dateObj = new Date(parseInt(y), parseInt(mo)-1, parseInt(d));
+  const monthName = dateObj.toLocaleDateString('en-US',{month:'short'});
+  return `${monthName} ${parseInt(d)}, ${y}`;
+};
+
+const rangeLabel = (range: Range, sessionDate: string | null): string => {
+  if (range === '1D') {
+    if (sessionDate && sessionDate !== nyTodayStr()) {
+      const [y, mo, d] = sessionDate.split('-');
+      const dateObj = new Date(parseInt(y), parseInt(mo)-1, parseInt(d));
+      return dateObj.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'});
+    }
+    return 'Today';
+  }
+  const labels: Record<string,string> = {'1W':'Past week','1M':'Past month','3M':'Past 3 months','1Y':'Past year','ALL':'All time'};
+  return labels[range] ?? range;
 };
 
 const isStaleNow = (d: string|null) => {
@@ -108,59 +161,130 @@ const isStaleNow = (d: string|null) => {
 const N8N = import.meta.env.VITE_N8N_BASE_URL as string|undefined;
 
 // ═══════════════════════════════════════════════════════════════
-// Chart
+// Chart (Robinhood style)
 // ═══════════════════════════════════════════════════════════════
 
-const PfChart: React.FC<{data:Snap[]; onHover:(p:{value:number;time:string}|null)=>void}> = ({data,onHover}) => {
+interface ChartProps {
+  history: ValueHistory | null;
+  range: Range;
+  onHover: (p:{value:number; change:number; changePct:number; time:string}|null) => void;
+}
+
+const PfChart: React.FC<ChartProps> = ({history, range, onHover}) => {
   const ref = useRef<SVGSVGElement>(null);
   const [hi, setHi] = useState<number|null>(null);
 
-  if (data.length < 2) return (
-    <div className="h-48 flex items-center justify-center text-slate-500 text-sm font-medium">
+  const pts = history?.points ?? [];
+  const baselineNet = history?.baseline_net ?? null;
+
+  if (pts.length < 2) return (
+    <div className="h-[220px] md:h-[220px] h-[180px] flex items-center justify-center text-slate-500 text-sm font-medium">
       <span className="material-symbols-outlined text-xl mr-2 opacity-40">show_chart</span>
-      Chart builds as your portfolio syncs
+      {baselineNet !== null ? 'Not enough market data yet for this range' : 'Chart builds as your portfolio syncs'}
     </div>
   );
 
-  const vals = data.map(d=>d.net_value ?? d.total_value);
-  const mn = Math.min(...vals), mx = Math.max(...vals), sp = mx-mn||1;
-  const up = vals[vals.length-1] >= vals[0];
-  const col = up ? '#00C853' : '#ef4444';
-  const W=400, H=160, P=2;
-  const pts = data.map((_,i) => ({
-    x: P + (i/(data.length-1))*(W-2*P),
-    y: H - P - ((vals[i]-mn)/sp)*(H-2*P),
-  }));
-  const lineD = pts.map((p,i)=>`${i?'L':'M'}${p.x},${p.y}`).join(' ');
-  const fillD = `${lineD} L${pts[pts.length-1].x},${H} L${pts[0].x},${H} Z`;
+  const vals = pts.map(p => p.n);
+  const allVals = baselineNet !== null ? [...vals, baselineNet] : vals;
+  const rawMin = Math.min(...allVals), rawMax = Math.max(...allVals);
+  const span = rawMax - rawMin || 1;
+  const pad = span * 0.08;
+  const mn = rawMin - pad, mx = rawMax + pad, domainSpan = mx - mn;
 
-  const interact = (cx:number) => {
+  const lastVal = vals[vals.length - 1];
+  const isUp = baselineNet !== null ? lastVal >= baselineNet : vals[vals.length-1] >= vals[0];
+  const col = isUp ? '#00C853' : '#ef4444';
+  const mktOpen = isMarketOpen();
+
+  const W = 600, H = 280;
+  const toX = (i: number) => (i / (pts.length - 1)) * W;
+  const toY = (v: number) => H - ((v - mn) / domainSpan) * H;
+
+  // Build smooth monotone cubic path
+  const xyPts = pts.map((_, i) => ({ x: toX(i), y: toY(vals[i]) }));
+  let lineD = `M${xyPts[0].x},${xyPts[0].y}`;
+  for (let i = 1; i < xyPts.length; i++) {
+    const prev = xyPts[i - 1], cur = xyPts[i];
+    const cpx = (prev.x + cur.x) / 2;
+    lineD += ` C${cpx},${prev.y} ${cpx},${cur.y} ${cur.x},${cur.y}`;
+  }
+  const fillD = `${lineD} L${xyPts[xyPts.length-1].x},${H} L${xyPts[0].x},${H} Z`;
+
+  // Baseline y
+  const baseY = baselineNet !== null ? toY(baselineNet) : null;
+
+  const interact = (cx: number) => {
     const svg = ref.current; if (!svg) return;
     const r = svg.getBoundingClientRect();
-    const x = Math.max(0, Math.min(1, (cx-r.left)/r.width));
-    const i = Math.round(x*(data.length-1));
-    setHi(i); onHover({value:data[i].net_value ?? data[i].total_value, time:data[i].ts});
+    const x = Math.max(0, Math.min(1, (cx - r.left) / r.width));
+    const i = Math.round(x * (pts.length - 1));
+    setHi(i);
+    const pointNet = pts[i].n;
+    const bl = baselineNet ?? pts[0].n;
+    const ch = pointNet - bl;
+    const chPct = bl !== 0 ? (ch / Math.abs(bl)) * 100 : 0;
+    onHover({ value: pointNet, change: ch, changePct: chPct, time: pts[i].t });
   };
   const clear = () => { setHi(null); onHover(null); };
 
   return (
-    <svg ref={ref} viewBox={`0 0 ${W} ${H}`} className="w-full h-48 cursor-crosshair touch-none" preserveAspectRatio="none"
-      onMouseMove={e=>interact(e.clientX)} onMouseLeave={clear}
-      onTouchStart={e=>interact(e.touches[0].clientX)} onTouchMove={e=>interact(e.touches[0].clientX)} onTouchEnd={clear}
-    >
-      <defs>
-        <linearGradient id="pfg" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={col} stopOpacity="0.25"/>
-          <stop offset="100%" stopColor={col} stopOpacity="0"/>
-        </linearGradient>
-      </defs>
-      <path d={fillD} fill="url(#pfg)"/>
-      <path d={lineD} fill="none" stroke={col} strokeWidth="1.5" vectorEffect="non-scaling-stroke"/>
-      {hi !== null && pts[hi] && <>
-        <line x1={pts[hi].x} y1={0} x2={pts[hi].x} y2={H} stroke="rgba(255,255,255,0.2)" strokeWidth="1" vectorEffect="non-scaling-stroke"/>
-        <circle cx={pts[hi].x} cy={pts[hi].y} r="4" fill={col} stroke="white" strokeWidth="1.5" vectorEffect="non-scaling-stroke"/>
-      </>}
-    </svg>
+    <div className="relative">
+      {/* Hover time label */}
+      {hi !== null && pts[hi] && (
+        <div className="absolute top-0 text-[10px] text-slate-400 font-mono pointer-events-none z-10"
+          style={{ left: `${(hi / (pts.length - 1)) * 100}%`, transform: 'translateX(-50%)' }}>
+          {fmtHoverTime(pts[hi].t, range)}
+        </div>
+      )}
+      <svg ref={ref} viewBox={`0 0 ${W} ${H}`}
+        className="w-full h-[220px] md:h-[220px] cursor-crosshair touch-none" preserveAspectRatio="none"
+        onMouseMove={e => interact(e.clientX)} onMouseLeave={clear}
+        onTouchStart={e => interact(e.touches[0].clientX)} onTouchMove={e => interact(e.touches[0].clientX)} onTouchEnd={clear}
+      >
+        <defs>
+          <linearGradient id="pfg" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={col} stopOpacity="0.08"/>
+            <stop offset="100%" stopColor={col} stopOpacity="0"/>
+          </linearGradient>
+        </defs>
+        {/* Area fill */}
+        <path d={fillD} fill="url(#pfg)"/>
+        {/* Line */}
+        <path d={lineD} fill="none" stroke={col} strokeWidth="2" vectorEffect="non-scaling-stroke"/>
+        {/* Baseline (1D only) */}
+        {range === '1D' && baseY !== null && (
+          <>
+            <line x1={0} y1={baseY} x2={W} y2={baseY}
+              stroke="rgba(148,163,184,0.3)" strokeWidth="1" strokeDasharray="4 3" vectorEffect="non-scaling-stroke"/>
+            <text x={W - 4} y={baseY - 5} textAnchor="end"
+              fill="rgba(148,163,184,0.5)" fontSize="9" fontFamily="ui-monospace, monospace">Prev close</text>
+          </>
+        )}
+        {/* Last point dot */}
+        {(() => {
+          const lp = xyPts[xyPts.length - 1];
+          return mktOpen ? (
+            <>
+              <circle cx={lp.x} cy={lp.y} r="6" fill={col} opacity="0.2" vectorEffect="non-scaling-stroke">
+                <animate attributeName="r" values="4;8;4" dur="2s" repeatCount="indefinite"/>
+                <animate attributeName="opacity" values="0.3;0.05;0.3" dur="2s" repeatCount="indefinite"/>
+              </circle>
+              <circle cx={lp.x} cy={lp.y} r="3" fill={col} stroke="white" strokeWidth="1" vectorEffect="non-scaling-stroke"/>
+            </>
+          ) : (
+            <circle cx={lp.x} cy={lp.y} r="3" fill={col} stroke="white" strokeWidth="1" vectorEffect="non-scaling-stroke"/>
+          );
+        })()}
+        {/* Hover crosshair + dot */}
+        {hi !== null && xyPts[hi] && (
+          <>
+            <line x1={xyPts[hi].x} y1={0} x2={xyPts[hi].x} y2={H}
+              stroke="rgba(255,255,255,0.15)" strokeWidth="1" vectorEffect="non-scaling-stroke"/>
+            <circle cx={xyPts[hi].x} cy={xyPts[hi].y} r="4" fill={col} stroke="white" strokeWidth="1.5" vectorEffect="non-scaling-stroke"/>
+          </>
+        )}
+      </svg>
+    </div>
   );
 };
 
@@ -483,18 +607,19 @@ const PortfolioHome: React.FC = () => {
   // ── data ──
   const [summary, setSummary] = useState<PfSummary|null>(null);
   const [positions, setPositions] = useState<PfPosition[]>([]);
-  const [snaps, setSnaps] = useState<Snap[]>([]);
-  const [chartRange, setChartRange] = useState<Range>('1M');
+  const [chartRange, setChartRange] = useState<Range>('1D');
+  const [valueHistory, setValueHistory] = useState<ValueHistory|null>(null);
   const [ldSum, setLdSum] = useState(true);
   const [ldPos, setLdPos] = useState(true);
-  const [ldSnap, setLdSnap] = useState(true);
+  const [ldChart, setLdChart] = useState(true);
+  const chartCache = useRef<Partial<Record<Range, ValueHistory>>>({});
 
   // ── ui ──
   const [selSym, setSelSym] = useState<string|null>(null);
   const selRef = useRef<string|null>(null);
   selRef.current = selSym;
   const [sortBy, setSortBy] = useState<'value'|'return'|'today'|'symbol'>('value');
-  const [hov, setHov] = useState<{value:number;time:string}|null>(null);
+  const [hov, setHov] = useState<{value:number;change:number;changePct:number;time:string}|null>(null);
   const [modal, setModal] = useState<{mode:'add'|'edit';symbol?:string;qty?:number;avgPrice?:number}|null>(null);
   const [delSym, setDelSym] = useState<string|null>(null);
   const [menu, setMenu] = useState<string|null>(null);
@@ -520,26 +645,33 @@ const PortfolioHome: React.FC = () => {
     setLdPos(false);
   },[]);
 
-  const fetchSnap = useCallback(async()=>{
-    setLdSnap(true);
-    const start = rangeStart(chartRange);
-    let q = supabase.from('pf_snapshots').select('ts,total_value,net_value,partial').order('ts',{ascending:true});
-    if (start) q = q.gte('ts',start);
-    const {data} = await q;
-    setSnaps((data??[]).map(d=>({ts:d.ts,total_value:Number(d.total_value),net_value:d.net_value!=null?Number(d.net_value):null,partial:d.partial})));
-    setLdSnap(false);
-  },[chartRange]);
+  const fetchChart = useCallback(async(range: Range, force = false)=>{
+    if (!force && chartCache.current[range]) {
+      setValueHistory(chartCache.current[range]!);
+      return;
+    }
+    setLdChart(true);
+    const {data} = await supabase.rpc('pf_value_history', {p_range: range});
+    const vh = (data as ValueHistory | null) ?? null;
+    if (vh) chartCache.current[range] = vh;
+    setValueHistory(vh);
+    setLdChart(false);
+  },[]);
 
   const fetchAllRef = useRef(()=>{});
-  const fetchAll = useCallback(()=>{fetchSum();fetchPos();fetchSnap();},[fetchSum,fetchPos,fetchSnap]);
+  const fetchAll = useCallback(()=>{fetchSum();fetchPos();fetchChart(chartRange, true);},[fetchSum,fetchPos,fetchChart,chartRange]);
   fetchAllRef.current = fetchAll;
 
-  useEffect(()=>{fetchAll();},[fetchAll]);
+  useEffect(()=>{fetchSum();fetchPos();},[fetchSum,fetchPos]);
+  useEffect(()=>{fetchChart(chartRange);},[chartRange,fetchChart]);
 
-  // realtime
+  // realtime — refetch on new snapshot
   useEffect(()=>{
     const ch = supabase.channel('pf-snap-rt')
-      .on('postgres_changes',{event:'INSERT',schema:'public',table:'pf_snapshots'},()=>fetchAllRef.current())
+      .on('postgres_changes',{event:'INSERT',schema:'public',table:'pf_snapshots'},()=>{
+        chartCache.current = {}; // invalidate cache
+        fetchAllRef.current();
+      })
       .subscribe();
     return ()=>{supabase.removeChannel(ch);};
   },[]);
@@ -622,7 +754,13 @@ const PortfolioHome: React.FC = () => {
   const stale = useMemo(()=>isStaleNow(summary?.last_updated??null),[summary?.last_updated]);
   const hasMargin = (summary?.margin_balance ?? 0) > 0;
   const displayVal = hov ? hov.value : (summary ? summary.net_value : undefined);
-  const displayTime = hov ? new Date(hov.time).toLocaleString('en-US',{timeZone:'America/New_York',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',hour12:true}) : null;
+
+  // Change line: from RPC when not hovering, from hover delta when hovering
+  const rpcChange = valueHistory?.change ?? null;
+  const rpcChangePct = hasMargin ? (valueHistory?.net_change_pct ?? null) : (valueHistory?.change_pct ?? null);
+  const changeVal = hov ? hov.change : rpcChange;
+  const changePctVal = hov ? hov.changePct : rpcChangePct;
+  const changeLabel = hov ? '' : rangeLabel(chartRange, valueHistory?.session_date ?? null);
 
   // ── render ──
   return (
@@ -646,36 +784,40 @@ const PortfolioHome: React.FC = () => {
               <div className="text-[40px] font-black text-white font-mono tabular-nums leading-tight">
                 {$$(displayVal??0)}
               </div>
-              {displayTime && <p className="text-[10px] text-slate-500 mt-0.5">{displayTime}</p>}
-              {!hov && <>
-                <div className={`text-sm font-bold mt-1 ${clr(summary.day_change)}`}>
-                  {summary.day_change>=0?'▲':'▼'} {$$(Math.abs(summary.day_change))} ({pct(hasMargin ? summary.net_day_change_pct : summary.day_change_pct)}) Today
+              {hov && <p className="text-[10px] text-slate-500 mt-0.5">{fmtHoverTime(hov.time, chartRange)}</p>}
+              {/* Change line — always visible, driven by RPC or hover */}
+              {changeVal !== null && (
+                <div className={`text-sm font-bold mt-1 ${clr(changeVal)}`}>
+                  {changeVal>=0?'▲':'▼'} {$$(Math.abs(changeVal))} ({changePctVal !== null ? pct(changePctVal) : '—'})
+                  {changeLabel && <span className="text-slate-500 font-medium ml-1.5">{changeLabel}</span>}
                 </div>
+              )}
+              {!hov && (
                 <div className={`text-xs mt-0.5 ${clr(summary.total_pl)}`}>
                   Total return {$$(summary.total_pl)} ({pct(summary.total_pl_pct)})
                 </div>
-                {hasMargin && (
-                  <div className="flex items-center gap-3 mt-2 bg-white/[0.02] rounded-xl px-3 py-2 border border-white/5">
-                    <div className="flex-1">
-                      <div className="text-[9px] font-bold text-slate-500 uppercase tracking-widest">Market value</div>
-                      <div className="text-xs font-bold text-white font-mono">{$$(summary.total_value)}</div>
-                    </div>
-                    <div className="flex-1">
-                      <div className="text-[9px] font-bold text-slate-500 uppercase tracking-widest">Margin</div>
-                      <div className="text-xs font-bold text-amber-400 font-mono flex items-center gap-1">
-                        −{$$(summary.margin_balance)}
-                        {summary.margin_pct_of_market != null && (
-                          <span className="text-[9px] text-slate-500 font-mono">{summary.margin_pct_of_market.toFixed(1)}%</span>
-                        )}
-                      </div>
-                    </div>
-                    <div className="flex-1">
-                      <div className="text-[9px] font-bold text-slate-500 uppercase tracking-widest">Net value</div>
-                      <div className="text-xs font-bold text-white font-mono">{$$(summary.net_value)}</div>
+              )}
+              {!hov && hasMargin && (
+                <div className="flex items-center gap-3 mt-2 bg-white/[0.02] rounded-xl px-3 py-2 border border-white/5">
+                  <div className="flex-1">
+                    <div className="text-[9px] font-bold text-slate-500 uppercase tracking-widest">Market value</div>
+                    <div className="text-xs font-bold text-white font-mono">{$$(summary.total_value)}</div>
+                  </div>
+                  <div className="flex-1">
+                    <div className="text-[9px] font-bold text-slate-500 uppercase tracking-widest">Margin</div>
+                    <div className="text-xs font-bold text-amber-400 font-mono flex items-center gap-1">
+                      −{$$(summary.margin_balance)}
+                      {summary.margin_pct_of_market != null && (
+                        <span className="text-[9px] text-slate-500 font-mono">{summary.margin_pct_of_market.toFixed(1)}%</span>
+                      )}
                     </div>
                   </div>
-                )}
-              </>}
+                  <div className="flex-1">
+                    <div className="text-[9px] font-bold text-slate-500 uppercase tracking-widest">Net value</div>
+                    <div className="text-xs font-bold text-white font-mono">{$$(summary.net_value)}</div>
+                  </div>
+                </div>
+              )}
             </div>
           ) : (
             <div className="mb-6"><p className="text-sm text-slate-500">No portfolio data yet</p></div>
@@ -683,11 +825,11 @@ const PortfolioHome: React.FC = () => {
 
           {/* Chart */}
           <div className="mb-1">
-            {ldSnap ? <div className="h-48 bg-white/[0.02] rounded-xl animate-pulse"/> : <PfChart data={snaps} onHover={setHov}/>}
+            {ldChart ? <div className="h-[220px] bg-white/[0.02] rounded-xl animate-pulse"/> : <PfChart history={valueHistory} range={chartRange} onHover={setHov}/>}
           </div>
 
           {/* Range pills */}
-          <div className="flex items-center justify-center gap-1 mb-4">
+          <div className="flex items-center justify-center gap-1 mb-1">
             {(['1D','1W','1M','3M','1Y','ALL'] as Range[]).map(r=>(
               <button key={r} onClick={()=>setChartRange(r)}
                 className={`px-3 py-1 rounded-full text-[11px] font-bold transition-all ${chartRange===r?'bg-rh-green/15 text-rh-green':'text-slate-500 hover:text-white'}`}>
@@ -695,6 +837,9 @@ const PortfolioHome: React.FC = () => {
               </button>
             ))}
           </div>
+          <p className="text-center text-[11px] text-slate-600 mb-4">
+            Chart shows your current holdings at historical prices; margin held constant.
+          </p>
 
           {/* Updated + refresh + margin */}
           <div className="flex items-center gap-2 mb-6 text-[11px] text-slate-500">
@@ -833,7 +978,7 @@ const PortfolioHome: React.FC = () => {
       {/* ─── Modals ─── */}
       {marginModal && (
         <MarginModal currentMargin={summary?.margin_balance ?? 0} onClose={()=>setMarginModal(false)}
-          onSaved={()=>{fetchSum();fetchSnap();}}/>
+          onSaved={()=>{fetchSum();chartCache.current={};fetchChart(chartRange,true);}}/>
       )}
       {modal && (
         <HoldingModal mode={modal.mode}
