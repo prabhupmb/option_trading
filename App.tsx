@@ -55,6 +55,7 @@ import DisclaimerGate from './components/DisclaimerGate';
 import DisclaimerPage from './components/DisclaimerPage';
 import AdminPresence from './components/AdminPresence';
 import RobinhoodPage from './components/RobinhoodPage';
+import PortfolioHome from './components/PortfolioHome';
 import MarketPulse from './components/MarketPulse';
 import MarketMoodBanner from './components/MarketMoodBanner';
 import { DMProvider } from './components/dm/DMProvider';
@@ -412,7 +413,7 @@ const App: React.FC = () => {
   const [executingSignal, setExecutingSignal] = useState<OptionSignal | null>(null);
   const [quickTradeSignal, setQuickTradeSignal] = useState<OptionSignal | null>(null);
 
-  const [currentView, setCurrentView] = useState<View>('signals');
+  const [currentView, setCurrentView] = useState<View>('pf-home');
   const [lifecycleSymbol, setLifecycleSymbol] = useState<string | null>(null);
   const [lifecycleFrom, setLifecycleFrom] = useState<View | null>(null);
   const [activeFilter, setActiveFilter] = useState('ALL');
@@ -770,7 +771,9 @@ const App: React.FC = () => {
             isAdmin={role === 'admin'}
           />
 
-          {currentView === 'signals' ? (
+          {currentView === 'pf-home' ? (
+            <PortfolioHome />
+          ) : currentView === 'signals' ? (
             <div className="flex-1 flex flex-col overflow-hidden">
               {/* ── Sub-tab bar ── */}
               <div className="flex items-center gap-1 px-8 pt-5 pb-0 border-b border-gray-100 dark:border-white/5 bg-white dark:bg-transparent">

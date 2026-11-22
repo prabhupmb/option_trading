@@ -7,15 +7,17 @@ interface Props {
   openCount: number;
   historyCount: number;
   historyPulse: boolean;
+  pendingPicksCount?: number;
   onTabChange: (t: ActiveTab) => void;
 }
 
 export const TabSwitcher: React.FC<Props> = ({
-  activeTab, openCount, historyCount, historyPulse, onTabChange,
+  activeTab, openCount, historyCount, historyPulse, pendingPicksCount = 0, onTabChange,
 }) => {
-  const tabs: { id: ActiveTab; label: string; count: number; hasPulse?: boolean }[] = [
+  const tabs: { id: ActiveTab; label: string; count: number; hasPulse?: boolean; icon?: string }[] = [
     { id: 'positions', label: 'Open Positions', count: openCount },
     { id: 'history',   label: "Today's History", count: historyCount, hasPulse: historyPulse },
+    { id: 'claude-picks', label: 'Claude Picks', count: pendingPicksCount, icon: '🤖' },
   ];
 
   return (
@@ -34,7 +36,7 @@ export const TabSwitcher: React.FC<Props> = ({
             key={tab.id}
             onClick={() => onTabChange(tab.id)}
             style={{
-              background: isActive ? C.blue : 'transparent',
+              background: isActive ? (tab.id === 'claude-picks' ? '#7C3AED' : C.blue) : 'transparent',
               border: 'none',
               borderRadius: 20,
               padding: '8px 18px',
@@ -49,9 +51,10 @@ export const TabSwitcher: React.FC<Props> = ({
               textTransform: 'uppercase',
               letterSpacing: '0.06em',
               transition: 'all 0.2s',
-              boxShadow: isActive ? '0 2px 12px rgba(59,130,246,0.3)' : 'none',
+              boxShadow: isActive ? (tab.id === 'claude-picks' ? '0 2px 12px rgba(124,58,237,0.3)' : '0 2px 12px rgba(59,130,246,0.3)') : 'none',
               outline: 'none',
               whiteSpace: 'nowrap',
+              position: 'relative',
             }}
           >
             {tab.hasPulse && (
@@ -65,6 +68,7 @@ export const TabSwitcher: React.FC<Props> = ({
                 boxShadow: `0 0 6px ${C.accentGreen}`,
               }} />
             )}
+            {tab.icon && <span style={{ fontSize: 13 }}>{tab.icon}</span>}
             {tab.label}
             <span style={{
               background: isActive ? 'rgba(255,255,255,0.2)' : C.cardBorder,
@@ -79,6 +83,28 @@ export const TabSwitcher: React.FC<Props> = ({
             }}>
               {tab.count}
             </span>
+            {/* Bell badge for pending picks */}
+            {tab.id === 'claude-picks' && !isActive && pendingPicksCount > 0 && (
+              <span style={{
+                position: 'absolute',
+                top: -4,
+                right: -4,
+                width: 16,
+                height: 16,
+                borderRadius: '50%',
+                background: '#EF4444',
+                color: '#fff',
+                fontSize: 9,
+                fontWeight: 900,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                animation: 'igd-pulse 2s infinite',
+                boxShadow: '0 0 8px rgba(239,68,68,0.5)',
+              }}>
+                {pendingPicksCount}
+              </span>
+            )}
           </button>
         );
       })}

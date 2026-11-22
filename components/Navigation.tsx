@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { UserRole, AccessLevel } from '../types';
 
-export type View = 'signals' | 'smart-feed' | 'structure' | 'portfolio' | 'quick-trade' | 'auto-trade' | 'iron-gate' | 'iron-gate-day' | 'ai-hub' | 'chat' | 'watchlist' | 'history' | 'settings' | 'admin' | 'faq' | 'trending' | 'market-news' | 'stage-tracker' | 'lifecycle' | 'india-signals' | 'disclosure' | 'presence' | 'robinhood';
+export type View = 'signals' | 'smart-feed' | 'structure' | 'portfolio' | 'quick-trade' | 'auto-trade' | 'iron-gate' | 'iron-gate-day' | 'ai-hub' | 'chat' | 'watchlist' | 'history' | 'settings' | 'admin' | 'faq' | 'trending' | 'market-news' | 'stage-tracker' | 'lifecycle' | 'india-signals' | 'disclosure' | 'presence' | 'robinhood' | 'pf-home';
 
 interface NavItem { id: View; label: string; icon: string }
 interface NavGroup { key: string; label: string; icon: string; items: NavItem[]; adminOnly?: boolean }
@@ -73,7 +73,7 @@ const Navigation: React.FC<NavigationProps> = ({ activeView, onNavigate, user, o
 
     // For non-admin, filter out items they shouldn't see
     if (!isAdmin) {
-      const allowed: View[] = ['signals', 'smart-feed', 'structure', 'lifecycle', 'india-signals', 'portfolio', 'robinhood', 'auto-trade', 'chat', 'settings', 'faq', 'trending', 'market-news'];
+      const allowed: View[] = ['pf-home', 'signals', 'smart-feed', 'structure', 'lifecycle', 'india-signals', 'portfolio', 'robinhood', 'auto-trade', 'chat', 'settings', 'faq', 'trending', 'market-news'];
       return base.map(g => ({ ...g, items: g.items.filter(i => allowed.includes(i.id)) })).filter(g => g.items.length > 0);
     }
 
@@ -95,17 +95,17 @@ const Navigation: React.FC<NavigationProps> = ({ activeView, onNavigate, user, o
   // Bottom tab bar: 5 most important tabs (flat, no groups)
   const bottomTabItems: NavItem[] = isAdmin
     ? [
+        { id: 'pf-home', label: 'Portfolio', icon: 'account_balance_wallet' },
         { id: 'signals', label: 'Signals', icon: 'dashboard' },
         { id: 'smart-feed', label: 'Stocks', icon: 'query_stats' },
         { id: 'chat', label: 'Chat', icon: 'forum' },
         { id: 'admin', label: 'Admin', icon: 'admin_panel_settings' },
-        { id: 'settings', label: 'Settings', icon: 'settings' },
       ]
     : [
+        { id: 'pf-home', label: 'Portfolio', icon: 'account_balance_wallet' },
         { id: 'signals', label: 'Signals', icon: 'dashboard' },
         { id: 'smart-feed', label: 'Stocks', icon: 'query_stats' },
         { id: 'chat', label: 'Chat', icon: 'forum' },
-        { id: 'trending', label: 'Trending', icon: 'trending_up' },
         { id: 'settings', label: 'Settings', icon: 'settings' },
       ];
 
@@ -143,6 +143,18 @@ const Navigation: React.FC<NavigationProps> = ({ activeView, onNavigate, user, o
 
       {/* Nav Groups */}
       <div className="flex-1 py-4 px-4 flex flex-col gap-1 overflow-y-auto">
+        {/* Portfolio — standalone top item */}
+        <button
+          onClick={() => navigate('pf-home')}
+          className={`flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-150 group text-left mb-1 ${activeView === 'pf-home'
+            ? 'bg-rh-green/10 text-rh-green font-bold'
+            : 'text-slate-500 dark:text-gray-400 hover:bg-slate-50 dark:hover:bg-white/5 hover:text-slate-900 dark:hover:text-white'}`}
+        >
+          <span className={`material-symbols-outlined text-lg ${activeView === 'pf-home' ? 'text-rh-green' : 'text-slate-400 dark:text-gray-600'}`}>account_balance_wallet</span>
+          <span className="text-[11px] font-black uppercase tracking-widest">Portfolio</span>
+          {activeView === 'pf-home' && <div className="ml-auto w-1.5 h-1.5 rounded-full bg-rh-green shadow-[0_0_8px_rgba(0,200,5,0.6)]" />}
+        </button>
+
         {groups.map(group => {
           const open = isGroupOpen(group.key);
           const hasActive = group.items.some(i => i.id === activeView);

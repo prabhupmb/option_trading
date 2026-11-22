@@ -9,6 +9,7 @@ import { SignalCountCards } from './SignalCountCards';
 import { TabSwitcher } from './TabSwitcher';
 import { OpenPositionsTable } from './OpenPositionsTable';
 import { HistoryTable } from './HistoryTable';
+import ClaudePicksTab from './ClaudePicksTab';
 import type { ActiveTab, SignalFilter, Toast } from './types';
 
 /* ─── Keyframe styles ─────────────────────────────────────── */
@@ -135,6 +136,7 @@ const IronGateDayDashboard: React.FC<Props> = ({ onExecute }) => {
   const [activeTab, setActiveTab] = useState<ActiveTab>('positions');
   const [activeFilter, setActiveFilter] = useState<SignalFilter>('ALL');
   const [scanStatus, setScanStatus] = useState<'idle' | 'scanning' | 'ok' | 'err'>('idle');
+  const [pendingPicksCount, setPendingPicksCount] = useState(0);
 
   const handleManualScan = async () => {
     if (scanStatus === 'scanning') return;
@@ -266,6 +268,7 @@ const IronGateDayDashboard: React.FC<Props> = ({ onExecute }) => {
             openCount={openPositions.length}
             historyCount={todayHistory.length}
             historyPulse={historyPulse}
+            pendingPicksCount={pendingPicksCount}
             onTabChange={setActiveTab}
           />
           <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
@@ -324,6 +327,8 @@ const IronGateDayDashboard: React.FC<Props> = ({ onExecute }) => {
             tf={chartTf}
             onTfChange={setChartTf}
           />
+        ) : activeTab === 'claude-picks' ? (
+          <ClaudePicksTab pendingCount={pendingPicksCount} onPendingCountChange={setPendingPicksCount} />
         ) : (
           <>
             {/* History date filter bar */}

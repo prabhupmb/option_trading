@@ -5,15 +5,12 @@ import { UserRole, AccessLevel } from '../types';
 
 export type VerificationStatus = 'idle' | 'verifying' | 'allowed' | 'signup' | 'denied' | 'unauthorized' | 'trial_expired';
 
-const TRIAL_DURATION_DAYS = 30;
-
 const isTrialEligible = (role?: string, accessLevel?: string): boolean =>
     role !== 'admin' && accessLevel !== 'trade';
 
-const getTrialDaysLeft = (createdAt: string): number => {
-    const trialEnd = new Date(createdAt);
-    trialEnd.setDate(trialEnd.getDate() + TRIAL_DURATION_DAYS);
-    const msLeft = trialEnd.getTime() - Date.now();
+const getTrialDaysLeft = (trialEndsAt: string | null): number | undefined => {
+    if (!trialEndsAt) return undefined;
+    const msLeft = new Date(trialEndsAt).getTime() - Date.now();
     return Math.ceil(msLeft / (1000 * 60 * 60 * 24));
 };
 
@@ -169,26 +166,22 @@ export function useAuth() {
             setProfile(profileData);
             setProfileError(null);
 
-            if (!profileData.is_active) {
-                // Unapproved user — allow during 30-day free trial
-                const trialDays = profileData.created_at ? getTrialDaysLeft(profileData.created_at) : 0;
-                if (trialDays <= 0) {
-                    setVerificationStatus('trial_expired');
-                    setVerificationData({
-                        email,
-                        message: 'Your 30-day free trial has expired. Please contact admin for access.',
-                    });
-                    return;
-                }
-                // Within trial period — fall through to allow access
+            if (profileData.is_active === false) {
+                // Inactive user — block access
+                setVerificationStatus('trial_expired');
+                setVerificationData({
+                    email,
+                    message: 'Your 15-day free trial has ended. Please contact admin for access.',
+                });
+                return;
             }
 
-            // Active user or trial user — set up access
+            // Active user — set up access
             const userRole = profileData.role as UserRole;
             const userAccessLevel = profileData.access_level as AccessLevel;
-            const trialEligible = !profileData.is_active || isTrialEligible(userRole, userAccessLevel);
-            const daysLeft = trialEligible && profileData.created_at
-                ? getTrialDaysLeft(profileData.created_at)
+            const trialEligible = isTrialEligible(userRole, userAccessLevel);
+            const daysLeft = trialEligible
+                ? getTrialDaysLeft(profileData.trial_ends_at)
                 : undefined;
             const trialExpired = trialEligible && daysLeft !== undefined && daysLeft <= 0;
 

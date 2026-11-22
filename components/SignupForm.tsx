@@ -99,7 +99,7 @@ const SignupForm: React.FC<SignupFormProps> = ({ verificationData, session, onSi
 
     // ═══════════════ SUCCESS SCREEN ═══════════════
     if (submitStatus === 'success') {
-        // Reload to trigger re-verification — user gets auto-allowed for 30-day trial
+        // Reload to trigger re-verification — user gets auto-allowed for 15-day trial
         setTimeout(() => window.location.reload(), 1500);
 
         return (
@@ -116,7 +116,7 @@ const SignupForm: React.FC<SignupFormProps> = ({ verificationData, session, onSi
                     </div>
                     <h1 className="text-3xl font-black text-rh-green tracking-tight mb-3">Welcome!</h1>
                     <p className="text-rh-green font-bold text-sm mb-8">
-                        Your 30-day free trial starts now.
+                        Your 15-day free trial starts now.
                     </p>
                     <p className="text-slate-500 text-xs animate-pulse">
                         Loading your dashboard...
