@@ -10,6 +10,9 @@ interface PfSummary {
   cost_basis: number; total_pl: number; total_pl_pct: number | null;
   day_change: number; day_change_pct: number | null;
   positions_count: number; last_updated: string | null;
+  margin_balance: number; net_value: number;
+  margin_pct_of_market: number | null; net_day_change_pct: number | null;
+  margin_updated_at: string | null;
 }
 
 interface PfPosition {
@@ -28,7 +31,7 @@ interface PfPosition {
   holdings_updated_at: string; levels_updated_at: string | null;
 }
 
-interface Snap { ts: string; total_value: number; partial: boolean }
+interface Snap { ts: string; total_value: number; net_value: number | null; partial: boolean }
 
 // ═══════════════════════════════════════════════════════════════
 // Helpers
@@ -41,7 +44,7 @@ const NUM = [
   'target_1','target_1_strength','target_2','target_2_strength',
   'atr14','sma50','sma200','high_52w','low_52w',
 ];
-const SUM_NUM = ['total_value','equity_value','cash','cost_basis','total_pl','total_pl_pct','day_change','day_change_pct','positions_count'];
+const SUM_NUM = ['total_value','equity_value','cash','cost_basis','total_pl','total_pl_pct','day_change','day_change_pct','positions_count','margin_balance','net_value','margin_pct_of_market','net_day_change_pct'];
 
 const coerce = (raw: any, fields: string[]) => {
   const o = { ...raw };
@@ -119,14 +122,14 @@ const PfChart: React.FC<{data:Snap[]; onHover:(p:{value:number;time:string}|null
     </div>
   );
 
-  const vals = data.map(d=>d.total_value);
+  const vals = data.map(d=>d.net_value ?? d.total_value);
   const mn = Math.min(...vals), mx = Math.max(...vals), sp = mx-mn||1;
   const up = vals[vals.length-1] >= vals[0];
   const col = up ? '#00C853' : '#ef4444';
   const W=400, H=160, P=2;
-  const pts = data.map((d,i) => ({
+  const pts = data.map((_,i) => ({
     x: P + (i/(data.length-1))*(W-2*P),
-    y: H - P - ((d.total_value-mn)/sp)*(H-2*P),
+    y: H - P - ((vals[i]-mn)/sp)*(H-2*P),
   }));
   const lineD = pts.map((p,i)=>`${i?'L':'M'}${p.x},${p.y}`).join(' ');
   const fillD = `${lineD} L${pts[pts.length-1].x},${H} L${pts[0].x},${H} Z`;
@@ -136,7 +139,7 @@ const PfChart: React.FC<{data:Snap[]; onHover:(p:{value:number;time:string}|null
     const r = svg.getBoundingClientRect();
     const x = Math.max(0, Math.min(1, (cx-r.left)/r.width));
     const i = Math.round(x*(data.length-1));
-    setHi(i); onHover({value:data[i].total_value, time:data[i].ts});
+    setHi(i); onHover({value:data[i].net_value ?? data[i].total_value, time:data[i].ts});
   };
   const clear = () => { setHi(null); onHover(null); };
 
@@ -235,6 +238,70 @@ const HoldingModal: React.FC<{
             {saving && <span className="material-symbols-outlined text-sm animate-spin">progress_activity</span>}
             {mode==='add'?'Add to Portfolio':'Save Changes'}
           </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// ═══════════════════════════════════════════════════════════════
+// Margin Modal
+// ═══════════════════════════════════════════════════════════════
+
+const MarginModal: React.FC<{
+  currentMargin: number; onClose:()=>void; onSaved:()=>void;
+}> = ({currentMargin,onClose,onSaved}) => {
+  const [val, setVal] = useState(currentMargin > 0 ? currentMargin.toString() : '');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  const num = Number(val);
+  const ok = val !== '' && !isNaN(num) && num >= 0;
+
+  const save = async (amount: number) => {
+    setSaving(true); setError('');
+    const {error:e} = await supabase.from('pf_margin').upsert({margin_balance: amount}, {onConflict: 'user_id'});
+    if (e) { setError(e.message); setSaving(false); return; }
+    setSaving(false); onSaved(); onClose();
+  };
+
+  return (
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4" onClick={onClose}>
+      <div className="bg-[#1a1f2e] border border-white/10 rounded-2xl w-full max-w-sm shadow-2xl" onClick={e=>e.stopPropagation()}>
+        <div className="flex items-center justify-between px-5 pt-5 pb-3">
+          <h3 className="text-base font-black text-white uppercase tracking-tight">Set Margin</h3>
+          <button onClick={onClose} className="text-slate-500 hover:text-white transition-colors">
+            <span className="material-symbols-outlined text-lg">close</span>
+          </button>
+        </div>
+        <div className="px-5 pb-5 space-y-4">
+          {error && (
+            <div className="bg-red-500/10 border border-red-500/20 rounded-xl px-3 py-2 text-xs text-red-400 flex items-start gap-2">
+              <span className="material-symbols-outlined text-sm mt-0.5">error</span>{error}
+            </div>
+          )}
+          <div>
+            <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Margin balance ($)</label>
+            <input type="number" value={val} onChange={e=>{setVal(e.target.value);setError('');}}
+              placeholder="0.00" min="0" step="any"
+              className="w-full bg-white/[0.04] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-amber-400/40 font-mono"/>
+          </div>
+          <p className="text-[10px] text-slate-500 leading-relaxed">
+            Amount you've borrowed from your broker. Net value = market value − margin.
+          </p>
+          <div className="flex gap-2">
+            <button onClick={()=>save(ok ? num : 0)} disabled={!ok||saving}
+              className="flex-1 py-3 rounded-xl bg-rh-green hover:bg-rh-green/90 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-sm transition-all flex items-center justify-center gap-2">
+              {saving && <span className="material-symbols-outlined text-sm animate-spin">progress_activity</span>}
+              Save
+            </button>
+            {currentMargin > 0 && (
+              <button onClick={()=>save(0)} disabled={saving}
+                className="py-3 px-4 rounded-xl bg-white/[0.04] border border-white/10 text-sm font-bold text-slate-400 hover:text-white transition-colors disabled:opacity-50">
+                Clear margin
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </div>
@@ -434,6 +501,7 @@ const PortfolioHome: React.FC = () => {
   const [refreshing, setRefreshing] = useState(false);
   const [refreshErrs, setRefreshErrs] = useState<string[]>([]);
   const [deleting, setDeleting] = useState(false);
+  const [marginModal, setMarginModal] = useState(false);
 
   const selPos = useMemo(()=>positions.find(p=>p.symbol===selSym)??null, [positions,selSym]);
 
@@ -455,10 +523,10 @@ const PortfolioHome: React.FC = () => {
   const fetchSnap = useCallback(async()=>{
     setLdSnap(true);
     const start = rangeStart(chartRange);
-    let q = supabase.from('pf_snapshots').select('ts,total_value,partial').order('ts',{ascending:true});
+    let q = supabase.from('pf_snapshots').select('ts,total_value,net_value,partial').order('ts',{ascending:true});
     if (start) q = q.gte('ts',start);
     const {data} = await q;
-    setSnaps((data??[]).map(d=>({ts:d.ts,total_value:Number(d.total_value),partial:d.partial})));
+    setSnaps((data??[]).map(d=>({ts:d.ts,total_value:Number(d.total_value),net_value:d.net_value!=null?Number(d.net_value):null,partial:d.partial})));
     setLdSnap(false);
   },[chartRange]);
 
@@ -552,7 +620,8 @@ const PortfolioHome: React.FC = () => {
   },[positions,sortBy]);
 
   const stale = useMemo(()=>isStaleNow(summary?.last_updated??null),[summary?.last_updated]);
-  const displayVal = hov ? hov.value : summary?.total_value;
+  const hasMargin = (summary?.margin_balance ?? 0) > 0;
+  const displayVal = hov ? hov.value : (summary ? summary.net_value : undefined);
   const displayTime = hov ? new Date(hov.time).toLocaleString('en-US',{timeZone:'America/New_York',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',hour12:true}) : null;
 
   // ── render ──
@@ -571,18 +640,41 @@ const PortfolioHome: React.FC = () => {
             </div>
           ) : summary ? (
             <div className="mb-2">
-              <p className="text-xs text-slate-500 font-medium mb-0.5">Portfolio value</p>
+              <p className="text-xs text-slate-500 font-medium mb-0.5">
+                {hasMargin ? 'Net value (after margin)' : 'Portfolio value'}
+              </p>
               <div className="text-[40px] font-black text-white font-mono tabular-nums leading-tight">
                 {$$(displayVal??0)}
               </div>
               {displayTime && <p className="text-[10px] text-slate-500 mt-0.5">{displayTime}</p>}
               {!hov && <>
                 <div className={`text-sm font-bold mt-1 ${clr(summary.day_change)}`}>
-                  {summary.day_change>=0?'▲':'▼'} {$$(Math.abs(summary.day_change))} ({pct(summary.day_change_pct)}) Today
+                  {summary.day_change>=0?'▲':'▼'} {$$(Math.abs(summary.day_change))} ({pct(hasMargin ? summary.net_day_change_pct : summary.day_change_pct)}) Today
                 </div>
                 <div className={`text-xs mt-0.5 ${clr(summary.total_pl)}`}>
                   Total return {$$(summary.total_pl)} ({pct(summary.total_pl_pct)})
                 </div>
+                {hasMargin && (
+                  <div className="flex items-center gap-3 mt-2 bg-white/[0.02] rounded-xl px-3 py-2 border border-white/5">
+                    <div className="flex-1">
+                      <div className="text-[9px] font-bold text-slate-500 uppercase tracking-widest">Market value</div>
+                      <div className="text-xs font-bold text-white font-mono">{$$(summary.total_value)}</div>
+                    </div>
+                    <div className="flex-1">
+                      <div className="text-[9px] font-bold text-slate-500 uppercase tracking-widest">Margin</div>
+                      <div className="text-xs font-bold text-amber-400 font-mono flex items-center gap-1">
+                        −{$$(summary.margin_balance)}
+                        {summary.margin_pct_of_market != null && (
+                          <span className="text-[9px] text-slate-500 font-mono">{summary.margin_pct_of_market.toFixed(1)}%</span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex-1">
+                      <div className="text-[9px] font-bold text-slate-500 uppercase tracking-widest">Net value</div>
+                      <div className="text-xs font-bold text-white font-mono">{$$(summary.net_value)}</div>
+                    </div>
+                  </div>
+                )}
               </>}
             </div>
           ) : (
@@ -604,13 +696,18 @@ const PortfolioHome: React.FC = () => {
             ))}
           </div>
 
-          {/* Updated + refresh */}
+          {/* Updated + refresh + margin */}
           <div className="flex items-center gap-2 mb-6 text-[11px] text-slate-500">
             {stale && <span className="w-2 h-2 rounded-full bg-amber-400 flex-shrink-0" title="Data may be stale"/>}
             <span>Updated {ago(summary?.last_updated??null)}</span>
             <button onClick={handleRefresh} disabled={refreshing}
               className="text-slate-400 hover:text-rh-green transition-colors disabled:opacity-50" title="Refresh">
               <span className={`material-symbols-outlined text-base ${refreshing?'animate-spin':''}`}>refresh</span>
+            </button>
+            <span className="text-slate-700">·</span>
+            <button onClick={()=>setMarginModal(true)}
+              className="text-slate-400 hover:text-amber-400 transition-colors">
+              {hasMargin ? <>Margin {$$(summary!.margin_balance)} <span className="text-[10px]">✎</span></> : 'Set margin'}
             </button>
           </div>
 
@@ -734,6 +831,10 @@ const PortfolioHome: React.FC = () => {
       )}
 
       {/* ─── Modals ─── */}
+      {marginModal && (
+        <MarginModal currentMargin={summary?.margin_balance ?? 0} onClose={()=>setMarginModal(false)}
+          onSaved={()=>{fetchSum();fetchSnap();}}/>
+      )}
       {modal && (
         <HoldingModal mode={modal.mode}
           initial={modal.symbol?{symbol:modal.symbol,qty:modal.qty!,avgPrice:modal.avgPrice!}:undefined}
