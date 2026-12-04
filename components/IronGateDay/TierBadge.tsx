@@ -4,6 +4,7 @@ import { C } from './constants';
 interface Props {
   tier: 'A+' | 'A' | 'B';
   size?: 'sm' | 'lg';
+  gateScore?: number;
 }
 
 const tierColors: Record<string, { bg: string; border: string; text: string; glow?: string }> = {
@@ -12,10 +13,11 @@ const tierColors: Record<string, { bg: string; border: string; text: string; glo
   'B':  { bg: 'rgba(107,114,128,0.1)',border: 'rgba(107,114,128,0.3)',text: C.tierB },
 };
 
-export const TierBadge: React.FC<Props> = ({ tier, size = 'sm' }) => {
+export const TierBadge: React.FC<Props> = ({ tier, size = 'sm', gateScore }) => {
   const colors = tierColors[tier] || tierColors['B'];
   const pad = size === 'lg' ? '6px 12px' : '3px 8px';
   const fs = size === 'lg' ? 13 : 10;
+  const label = gateScore != null ? `${tier} \u00b7 ${gateScore}/6` : tier;
   return (
     <span style={{
       padding: pad,
@@ -29,7 +31,7 @@ export const TierBadge: React.FC<Props> = ({ tier, size = 'sm' }) => {
       letterSpacing: '0.05em',
       boxShadow: colors.glow ? `0 0 8px ${colors.glow}` : 'none',
     }}>
-      {tier}
+      {label}
     </span>
   );
 };

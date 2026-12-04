@@ -91,7 +91,11 @@ const PromotionMeter: React.FC<{ promo: MRPromotion | undefined }> = ({ promo })
 };
 
 /* ── Main Component ── */
-const IronGateMRDashboard: React.FC = () => {
+interface DashboardProps {
+  onExecute?: (signal: any) => void;
+}
+
+const IronGateMRDashboard: React.FC<DashboardProps> = ({ onExecute }) => {
   const [activeTab, setActiveTab] = useState<MRSubTab>('open');
   const [scanStatus, setScanStatus] = useState<'idle' | 'scanning' | 'ok' | 'err'>('idle');
   const [scanPreview, setScanPreview] = useState<string | null>(null);
@@ -329,6 +333,7 @@ const IronGateMRDashboard: React.FC = () => {
                     tf={chartTf}
                     onTfChange={setChartTf}
                     onClose={handleClose}
+                    onExecute={onExecute}
                   />
                 ))}
               </div>

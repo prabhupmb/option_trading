@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import { supabase } from '../services/supabase';
 import { UserProfile, UserRole, AccessLevel } from '../types';
 import type { User } from '@supabase/supabase-js';
@@ -34,6 +34,7 @@ interface AdminPanelProps {
 const AdminPanel: React.FC<AdminPanelProps> = ({ currentUser }) => {
     const [adminTab, setAdminTab] = useState<AdminTab>('overview');
     const [users, setUsers] = useState<UserProfile[]>([]);
+    const [trialExpiredUsers, setTrialExpiredUsers] = useState<any[]>([]);
     const [upgradeRequests, setUpgradeRequests] = useState<UpgradeRequest[]>([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
@@ -154,8 +155,17 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ currentUser }) => {
         await fetchAnnouncements();
     };
 
+    const fetchTrialExpired = async () => {
+        const { data } = await supabase
+            .from('v_admin_trial_expired')
+            .select('*')
+            .order('trial_ends_at', { ascending: true });
+        setTrialExpiredUsers(data ?? []);
+    };
+
     useEffect(() => {
         fetchUsers();
+        fetchTrialExpired();
         fetchUpgradeRequests();
         fetchAnnouncements();
     }, []);
@@ -188,12 +198,6 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ currentUser }) => {
             setUpgradeRequests(data || []);
         }
     };
-
-    // Derived lists
-    const pendingApproval = useMemo(
-        () => users.filter(u => !u.is_active),
-        [users]
-    );
 
     const handleEditClick = (user: UserProfile) => {
         setEditingUser(user);
@@ -360,8 +364,34 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ currentUser }) => {
 
     const handleRefresh = async () => {
         setRefreshing(true);
-        await Promise.all([fetchUsers(), fetchUpgradeRequests()]);
+        await Promise.all([fetchUsers(), fetchTrialExpired(), fetchUpgradeRequests()]);
         setRefreshing(false);
+    };
+
+    const handleTrialAction = async (user: any, action: 'approve' | 'extend' | 'reject') => {
+        const now = new Date().toISOString();
+        let updates: Record<string, any>;
+        if (action === 'approve') {
+            updates = { is_active: true, access_level: 'trade', review_decision: 'approved', reviewed_at: now };
+        } else if (action === 'extend') {
+            const ext = new Date();
+            ext.setDate(ext.getDate() + 15);
+            updates = { is_active: true, trial_ends_at: ext.toISOString(), review_decision: null };
+        } else {
+            updates = { review_decision: 'rejected', reviewed_at: now };
+        }
+        const { error } = await supabase.from('users').update(updates).eq('id', user.id);
+        if (error) {
+            showToast(`Failed: ${error.message}`, 'error');
+            return;
+        }
+        showToast(
+            action === 'approve' ? `${user.email} approved for paid access` :
+            action === 'extend' ? `${user.email} trial extended 15 days` :
+            `${user.email} rejected`,
+            'success'
+        );
+        await Promise.all([fetchUsers(), fetchTrialExpired()]);
     };
 
     return (
@@ -525,18 +555,18 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ currentUser }) => {
                 </div>
             ) : (
                 <>
-                    {/* Section A: Pending Approval */}
+                    {/* Section A: Trial Expired */}
                     <div className="mb-6 bg-white dark:bg-[#1e2124] rounded-2xl border border-amber-500/20 shadow-lg overflow-hidden">
                         <button
                             onClick={() => setPendingOpen(!pendingOpen)}
                             className="w-full flex items-center justify-between p-5 hover:bg-amber-500/5 transition-colors"
                         >
                             <div className="flex items-center gap-3">
-                                <span className="material-symbols-outlined text-amber-500">pending_actions</span>
-                                <span className="font-bold text-sm text-slate-900 dark:text-white">Pending Approval</span>
-                                {pendingApproval.length > 0 && (
+                                <span className="material-symbols-outlined text-amber-500">timer_off</span>
+                                <span className="font-bold text-sm text-slate-900 dark:text-white">Trial Expired</span>
+                                {trialExpiredUsers.length > 0 && (
                                     <span className="bg-amber-500 text-white text-[10px] font-black px-2 py-0.5 rounded-full">
-                                        {pendingApproval.length}
+                                        {trialExpiredUsers.length}
                                     </span>
                                 )}
                             </div>
@@ -547,30 +577,39 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ currentUser }) => {
 
                         {pendingOpen && (
                             <div className="border-t border-amber-500/10">
-                                {pendingApproval.length === 0 ? (
+                                {trialExpiredUsers.length === 0 ? (
                                     <div className="p-6 text-center text-slate-400 text-sm">
                                         <span className="material-symbols-outlined text-3xl mb-2 block text-slate-300 dark:text-slate-600">check_circle</span>
-                                        No pending approval requests
+                                        No expired trials waiting for review.
                                     </div>
                                 ) : (
                                     <div className="divide-y divide-amber-500/10">
-                                        {pendingApproval.map(user => (
+                                        {trialExpiredUsers.map((user: any) => (
                                             <div key={user.id} className="flex items-center justify-between p-4 px-5 hover:bg-amber-500/5 transition-colors">
                                                 <div className="flex-1 min-w-0">
-                                                    <p className="font-bold text-sm text-slate-900 dark:text-white truncate">{getDisplayName(user)}</p>
+                                                    <p className="font-bold text-sm text-slate-900 dark:text-white truncate">{user.full_name || user.user_name || user.email}</p>
                                                     <p className="text-xs text-slate-400 truncate">{user.email}</p>
-                                                    <p className="text-[10px] text-slate-500 mt-0.5">Requested on {formatDate(user.created_at)}</p>
+                                                    <p className="text-[10px] text-slate-500 mt-0.5">
+                                                        Trial ended {formatDate(user.trial_ends_at)} · joined {formatDate(user.created_at)}
+                                                    </p>
                                                 </div>
-                                                <div className="flex items-center gap-2 ml-4">
+                                                <div className="flex items-center gap-2 ml-4 flex-shrink-0">
                                                     <button
-                                                        onClick={() => quickAction(user.id, { is_active: true }, 'Approved new user signup', user.email, user.username || user.user_name || '')}
+                                                        onClick={() => handleTrialAction(user, 'approve')}
                                                         className="flex items-center gap-1.5 bg-rh-green/10 hover:bg-rh-green/20 text-rh-green px-3 py-1.5 rounded-lg text-xs font-bold transition-colors"
                                                     >
                                                         <span className="material-symbols-outlined text-sm">check</span>
-                                                        Approve
+                                                        Approve (paid)
                                                     </button>
                                                     <button
-                                                        onClick={() => { setRejectDialog({ userId: user.id, userName: user.username || user.user_name || '', email: user.email || '' }); setRejectMessage(''); }}
+                                                        onClick={() => handleTrialAction(user, 'extend')}
+                                                        className="flex items-center gap-1.5 bg-white/5 hover:bg-white/10 text-slate-300 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors border border-white/10"
+                                                    >
+                                                        <span className="material-symbols-outlined text-sm">update</span>
+                                                        +15 days
+                                                    </button>
+                                                    <button
+                                                        onClick={() => handleTrialAction(user, 'reject')}
                                                         className="flex items-center gap-1.5 bg-red-500/10 hover:bg-red-500/20 text-red-400 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors"
                                                     >
                                                         <span className="material-symbols-outlined text-sm">close</span>

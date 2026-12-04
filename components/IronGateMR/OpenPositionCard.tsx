@@ -41,9 +41,10 @@ interface Props {
   tf: Timeframe;
   onTfChange: (tf: Timeframe) => void;
   onClose: (id: string) => void;
+  onExecute?: (signal: any) => void;
 }
 
-export const OpenPositionCard: React.FC<Props> = ({ pos, bars, tf, onTfChange, onClose }) => {
+export const OpenPositionCard: React.FC<Props> = ({ pos, bars, tf, onTfChange, onClose, onExecute }) => {
   const [confirmClose, setConfirmClose] = useState(false);
   const isLong = pos.side === 'LONG';
   const pnl = pos.pnl_pct ?? 0;
@@ -166,27 +167,79 @@ export const OpenPositionCard: React.FC<Props> = ({ pos, bars, tf, onTfChange, o
             <span>{timeSince(pos.last_checked_at)}</span>
           </div>
 
-          {/* Close button */}
-          {!confirmClose ? (
-            <button onClick={() => setConfirmClose(true)} style={{
-              padding: '5px 12px', borderRadius: 6, fontSize: 9, fontWeight: 800, textTransform: 'uppercase', cursor: 'pointer',
-              background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.4)', color: C.accentRed,
-            }}>
-              Close
-            </button>
-          ) : (
-            <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-              <span style={{ fontSize: 9, color: C.accentRed, fontWeight: 700 }}>Confirm?</span>
-              <button onClick={() => { onClose(pos.id); setConfirmClose(false); }} style={{
-                padding: '4px 10px', borderRadius: 4, fontSize: 9, fontWeight: 800, cursor: 'pointer',
-                background: C.accentRed, border: 'none', color: '#fff',
-              }}>Yes</button>
-              <button onClick={() => setConfirmClose(false)} style={{
-                padding: '4px 10px', borderRadius: 4, fontSize: 9, fontWeight: 800, cursor: 'pointer',
-                background: C.innerRowBg, border: `1px solid ${C.cardBorder}`, color: C.textSecondary,
-              }}>No</button>
-            </div>
-          )}
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexShrink: 0 }}>
+            {/* BUY button */}
+            {onExecute && !pos.exit_pending && pos.status === 'OPEN' && (
+              <button
+                onClick={() => {
+                  const sma5Target = pos.last_sma5 ?? pos.sma5_at_signal;
+                  onExecute({
+                    id: pos.id,
+                    symbol: pos.symbol,
+                    current_price: pos.current_price ?? pos.entry_price,
+                    option_type: pos.option_type as 'CALL' | 'PUT',
+                    tier: 'A' as const,
+                    trading_recommendation: `MR ${pos.side} — RSI2 mean reversion. Exit: SMA5 cross or day 10. Stop 3x ATR.`,
+                    gates_passed: '-',
+                    adx_value: 0,
+                    adx_trend: 'MODERATE' as const,
+                    fib_target1: sma5Target ?? pos.entry_price,
+                    fib_target2: 0,
+                    fib_stop_loss: pos.stop_loss,
+                    risk_reward_ratio: '-',
+                    analyzed_at: pos.entry_at || '',
+                    signal_source: 'iron_gate_mr' as const,
+                    signal_position_id: pos.id,
+                    entry_price: pos.entry_price,
+                    target_price: sma5Target ?? pos.entry_price,
+                    stop_loss: pos.stop_loss,
+                    signal_text: pos.option_hint || `${pos.side} ${pos.option_type} — Day ${pos.sessions_held ?? 0}/10`,
+                    opened_at: pos.entry_at || '',
+                  });
+                }}
+                style={{
+                  display: 'flex', alignItems: 'center', gap: 5,
+                  padding: '5px 12px', borderRadius: 6, fontSize: 9, fontWeight: 800, textTransform: 'uppercase',
+                  letterSpacing: '0.06em', cursor: 'pointer', transition: 'all 0.15s',
+                  ...(isLong
+                    ? { background: 'rgba(34,197,94,0.15)', border: '1px solid rgba(34,197,94,0.5)', color: C.accentGreen }
+                    : { background: 'transparent', border: `1px solid ${C.accentRed}`, color: C.accentRed }),
+                }}
+              >
+                <span style={{ fontSize: 11 }}>&#9889;</span>
+                Buy {isLong ? 'Call' : 'Put'}
+              </button>
+            )}
+            {pos.exit_pending && (
+              <span style={{
+                fontSize: 9, fontWeight: 800, padding: '3px 10px', borderRadius: 20, textTransform: 'uppercase',
+                background: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.4)', color: C.amber,
+              }}>
+                Exiting at next open
+              </span>
+            )}
+            {/* Close button */}
+            {!confirmClose ? (
+              <button onClick={() => setConfirmClose(true)} style={{
+                padding: '5px 12px', borderRadius: 6, fontSize: 9, fontWeight: 800, textTransform: 'uppercase', cursor: 'pointer',
+                background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.4)', color: C.accentRed,
+              }}>
+                Close
+              </button>
+            ) : (
+              <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                <span style={{ fontSize: 9, color: C.accentRed, fontWeight: 700 }}>Confirm?</span>
+                <button onClick={() => { onClose(pos.id); setConfirmClose(false); }} style={{
+                  padding: '4px 10px', borderRadius: 4, fontSize: 9, fontWeight: 800, cursor: 'pointer',
+                  background: C.accentRed, border: 'none', color: '#fff',
+                }}>Yes</button>
+                <button onClick={() => setConfirmClose(false)} style={{
+                  padding: '4px 10px', borderRadius: 4, fontSize: 9, fontWeight: 800, cursor: 'pointer',
+                  background: C.innerRowBg, border: `1px solid ${C.cardBorder}`, color: C.textSecondary,
+                }}>No</button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>

@@ -77,8 +77,11 @@ const TrialExpiredPage: React.FC<TrialExpiredPageProps> = ({ onSignOut, userEmai
                     Free Trial Expired
                 </h1>
 
-                <p className="text-slate-400 text-sm mb-6">
+                <p className="text-slate-400 text-sm mb-2">
                     Your 15-day free trial has ended. Upgrade your plan to continue using Signal Feed.
+                </p>
+                <p className="text-slate-500 text-xs mb-6">
+                    Your access request has been sent to the admin.
                 </p>
 
                 {userEmail && (

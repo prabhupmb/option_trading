@@ -21,6 +21,14 @@ export interface IronGateDayPosition {
   vwap_crossed: boolean;
   vwap_cross_dir: 'UP' | 'DOWN' | 'NONE' | null;
   supertrend_5m: 'BULLISH' | 'BEARISH';
+  supertrend_15m: 'BULLISH' | 'BEARISH';
+  supertrend_1h: 'BULLISH' | 'BEARISH';
+  g1_st_1h: boolean;
+  g2_st_15m: boolean;
+  g3_st_5m: boolean;
+  g4_vwap: boolean;
+  g5_adx: boolean;
+  g6_volume: boolean;
   volume_ratio: number | null;
   pnl_pct: number;
   pnl_dollars: number;

@@ -973,7 +973,7 @@ const ExecuteTradeModal: React.FC<ExecuteTradeModalProps> = ({ isOpen, onClose, 
                                     <div className="bg-gradient-to-r from-blue-900/20 to-purple-900/20 rounded-xl border border-blue-700/30 p-4 space-y-2 mb-1">
                                         <div className="flex items-center gap-2 text-xs font-bold text-blue-400 uppercase tracking-wider">
                                             <span className="material-symbols-outlined text-sm">link</span>
-                                            {signal.signal_source === 'iron_gate_day' ? '⚡ Iron Gate Day Signal' : '🔒 Iron Gate Signal'}
+                                            {signal.signal_source === 'iron_gate_day' ? '⚡ Iron Gate Day Signal' : signal.signal_source === 'iron_gate_mr' ? '🧲 Iron Gate MR Signal' : '🔒 Iron Gate Signal'}
                                         </div>
                                         <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-[11px]">
                                             {signal.entry_price != null && (

@@ -23,6 +23,148 @@ function fmt(n: number | null | undefined) {
   return `$${Number(n).toFixed(2)}`;
 }
 
+function parseVersion(v: string): number[] {
+  return v.replace(/^v/i, '').split('.').map(Number);
+}
+
+function versionLt(a: string, b: string): boolean {
+  const pa = parseVersion(a);
+  const pb = parseVersion(b);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const va = pa[i] ?? 0;
+    const vb = pb[i] ?? 0;
+    if (va < vb) return true;
+    if (va > vb) return false;
+  }
+  return false;
+}
+
+/* Lock icon SVG for required gates */
+const LockIcon: React.FC<{ size?: number }> = ({ size = 8 }) => (
+  <svg width={size} height={size} viewBox="0 0 12 12" fill="none" style={{ flexShrink: 0 }}>
+    <rect x="2" y="5" width="8" height="6" rx="1.5" fill="currentColor" opacity="0.7" />
+    <path d="M4 5V3.5a2 2 0 0 1 4 0V5" stroke="currentColor" strokeWidth="1.2" fill="none" opacity="0.7" />
+  </svg>
+);
+
+interface GatePill {
+  label: string;
+  passed: boolean;
+  required: boolean;
+  tooltip: string;
+}
+
+const GatePillRow: React.FC<{ pos: IronGateDayPosition }> = ({ pos }) => {
+  const gates: GatePill[] = [
+    {
+      label: '1h',
+      passed: !!pos.g1_st_1h,
+      required: true,
+      tooltip: `SuperTrend ${pos.supertrend_1h || 'N/A'} at entry`,
+    },
+    {
+      label: '15m',
+      passed: !!pos.g2_st_15m,
+      required: true,
+      tooltip: `SuperTrend ${pos.supertrend_15m || 'N/A'} at entry`,
+    },
+    {
+      label: '5m',
+      passed: !!pos.g3_st_5m,
+      required: true,
+      tooltip: `SuperTrend ${pos.supertrend_5m || 'N/A'} at entry`,
+    },
+    {
+      label: 'VWAP',
+      passed: !!pos.g4_vwap,
+      required: false,
+      tooltip: pos.vwap_cross_dir ? `Cross: ${pos.vwap_cross_dir}` : 'Cross: N/A',
+    },
+    {
+      label: 'ADX',
+      passed: !!pos.g5_adx,
+      required: true,
+      tooltip: `ADX ${pos.adx_value ?? 'N/A'} \u00b7 +DI ${pos.plus_di ?? 'N/A'} / \u2212DI ${pos.minus_di ?? 'N/A'} (needs \u226522)`,
+    },
+    {
+      label: 'Vol',
+      passed: !!pos.g6_volume,
+      required: false,
+      tooltip: pos.volume_ratio != null ? `${pos.volume_ratio}x volume` : 'No volume data',
+    },
+  ];
+
+  return (
+    <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+      {gates.map(g => (
+        <span
+          key={g.label}
+          title={g.tooltip}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 3,
+            padding: '2px 7px',
+            borderRadius: 10,
+            fontSize: 9,
+            fontWeight: 700,
+            fontFamily: 'JetBrains Mono, monospace',
+            letterSpacing: '0.03em',
+            cursor: 'default',
+            lineHeight: 1.4,
+            ...(g.passed
+              ? {
+                  background: 'rgba(34,197,94,0.15)',
+                  border: `1px solid ${g.required ? 'rgba(34,197,94,0.6)' : 'rgba(34,197,94,0.35)'}`,
+                  color: '#22C55E',
+                  borderWidth: g.required ? 1.5 : 1,
+                }
+              : {
+                  background: 'transparent',
+                  border: `1px solid ${g.required ? 'rgba(239,68,68,0.5)' : 'rgba(239,68,68,0.3)'}`,
+                  color: '#EF4444',
+                  textDecoration: 'line-through',
+                  borderWidth: g.required ? 1.5 : 1,
+                }),
+          }}
+        >
+          {g.required && <LockIcon size={8} />}
+          {g.label}
+        </span>
+      ))}
+    </div>
+  );
+};
+
+const LegacyRuleBadge: React.FC<{ pos: IronGateDayPosition }> = ({ pos }) => {
+  if (!pos.version) return null;
+  if (!versionLt(pos.version, 'v7.1.0')) return null;
+  const wouldBlock = !pos.g1_st_1h || !pos.g2_st_15m || !pos.g3_st_5m || !pos.g5_adx;
+  if (!wouldBlock) return null;
+
+  return (
+    <span
+      title={`Locked under ${pos.version}. v7.1.0 requires 1h+15m+5m SuperTrend and ADX.`}
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 4,
+        padding: '2px 8px',
+        borderRadius: 6,
+        background: 'rgba(245,158,11,0.1)',
+        border: '1px solid rgba(245,158,11,0.4)',
+        color: '#F59E0B',
+        fontSize: 9,
+        fontWeight: 700,
+        letterSpacing: '0.03em',
+        cursor: 'default',
+      }}
+    >
+      Old rules — would be blocked now
+    </span>
+  );
+};
+
 function timeSince(dateStr: string | null | undefined): string {
   if (!dateStr) return '-';
   const ms = Date.now() - new Date(dateStr).getTime();
@@ -74,12 +216,14 @@ export const PositionCard: React.FC<Props> = ({ pos, bars, tf, onTfChange, isFla
                 {pos.symbol}
               </span>
               <ActionBadge action={pos.action} tier={pos.tier} />
-              <TierBadge tier={pos.tier} />
+              <span style={{ fontSize: 9, fontWeight: 600, color: C.textMuted, fontStyle: 'italic' }}>at entry</span>
+              <TierBadge tier={pos.tier} gateScore={pos.gate_score} />
               {pos.signal_type && (
                 <span style={{ fontSize: 9, fontWeight: 700, padding: '2px 7px', borderRadius: 4, background: 'rgba(59,130,246,0.12)', border: '1px solid rgba(59,130,246,0.3)', color: '#60A5FA', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
                   {pos.signal_type}
                 </span>
               )}
+              <LegacyRuleBadge pos={pos} />
             </div>
 
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
@@ -93,6 +237,9 @@ export const PositionCard: React.FC<Props> = ({ pos, bars, tf, onTfChange, isFla
                 ({isProfit ? '+' : ''}{fmt(pnlDollars)})
               </span>
             </div>
+
+            {/* Gate pills */}
+            <GatePillRow pos={pos} />
           </div>
         </div>
 

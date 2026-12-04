@@ -26,7 +26,7 @@ export const EnteringTable: React.FC<Props> = ({ signals, loading }) => {
       <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11 }}>
         <thead>
           <tr style={{ borderBottom: `1px solid ${C.cardBorder}` }}>
-            {['#', 'Symbol', 'Side', 'RSI2', 'Close', 'Stop', 'ATR%', 'Group', 'Signal Date'].map(h => (
+            {['#', 'Symbol', 'Side', 'RSI2', 'Close', 'Stop', 'ATR%', 'Group', 'Signal Date', ''].map(h => (
               <th key={h} style={{ padding: '8px 10px', textAlign: 'left', fontSize: 9, fontWeight: 800, color: C.textMuted, textTransform: 'uppercase', letterSpacing: '0.08em' }}>{h}</th>
             ))}
           </tr>
@@ -52,6 +52,19 @@ export const EnteringTable: React.FC<Props> = ({ signals, loading }) => {
               <td style={{ padding: '8px 10px', fontFamily: MONO, color: C.textSecondary }}>{s.atr_pct?.toFixed(1) ?? '-'}%</td>
               <td style={{ padding: '8px 10px', color: C.textMuted }}>{s.corr_group ?? '-'}</td>
               <td style={{ padding: '8px 10px', fontFamily: MONO, color: C.textMuted, fontSize: 10 }}>{s.signal_date ?? '-'}</td>
+              <td style={{ padding: '8px 10px' }}>
+                <button
+                  disabled
+                  title="Available after fill (~9:32 ET)"
+                  style={{
+                    padding: '3px 10px', borderRadius: 4, fontSize: 9, fontWeight: 800, textTransform: 'uppercase',
+                    background: C.innerRowBg, border: `1px solid ${C.cardBorder}`, color: C.textMuted,
+                    cursor: 'not-allowed', opacity: 0.5,
+                  }}
+                >
+                  Buy {s.side === 'LONG' ? 'Call' : 'Put'}
+                </button>
+              </td>
             </tr>
           ))}
         </tbody>

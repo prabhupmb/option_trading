@@ -101,7 +101,7 @@ export interface OptionSignal {
   ai_entry_hint?: string;
   ai_reason?: string;
   // Iron Gate linkage (optional — set when executing from Iron Gate cards)
-  signal_source?: 'iron_gate' | 'iron_gate_day';
+  signal_source?: 'iron_gate' | 'iron_gate_day' | 'iron_gate_mr';
   signal_position_id?: string;
   entry_price?: number;
   target_price?: number;
