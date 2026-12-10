@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { C, fmtDate } from './constants';
 import { useNYClock } from './useNYClock';
 import { useETFForecast } from './useETFForecast';
+import InfoTip from './InfoTip';
 import ForecastCard from './ForecastCard';
 import DetailDrawer from './DetailDrawer';
 import type { EtfAccuracy } from './types';
@@ -28,6 +29,69 @@ const STYLES = `
     to   { transform: rotate(360deg); }
   }
 `;
+
+/* ─── §7  "How to read this screen" guide ─── */
+const GUIDE_KEY = 'tk_etf_forecast_guide_closed';
+
+const GuidePanel: React.FC = () => {
+  const [open, setOpen] = useState(() => {
+    try { return localStorage.getItem(GUIDE_KEY) !== 'true'; }
+    catch { return true; }
+  });
+
+  const toggle = () => {
+    const next = !open;
+    setOpen(next);
+    try {
+      if (!next) localStorage.setItem(GUIDE_KEY, 'true');
+      else localStorage.removeItem(GUIDE_KEY);
+    } catch { /* ignore */ }
+  };
+
+  const items = [
+    { icon: '\uD83C\uDFAF', text: 'The call: bullish / bearish / neutral for the next trading day, made after each 4:40 PM ET close.' },
+    { icon: '\uD83D\uDCCA', text: 'Hit rate: how often this kind of setup was right for this ETF. Under 52% = LOW EDGE, so treat the direction as a coin flip.' },
+    { icon: '\u2696\uFE0F', text: "Who's in control: price above the pivot means buyers lead; below the pivot means sellers lead." },
+    { icon: '\uD83D\uDFE9', text: "Green band: a normal day's range. Inside it = quiet day; outside it = big day." },
+    { icon: '\uD83D\uDEE1\uFE0F', text: 'Support / resistance: S1/S2 are where buying often appears; R1/R2 are where selling often appears.' },
+    { icon: '\uD83D\uDFE5', text: 'Red dashed line: if price crosses it, the forecast is wrong for the day.' },
+  ];
+
+  return (
+    <div style={{
+      background: C.cardBg, border: `1px solid ${C.cardBorder}`, borderRadius: 12,
+      overflow: 'hidden',
+    }}>
+      <button
+        onClick={toggle}
+        style={{
+          width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+          padding: '12px 16px', background: 'none', border: 'none', cursor: 'pointer', color: C.textSecondary,
+        }}
+      >
+        <span style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+          How to read this screen
+        </span>
+        <span style={{ fontSize: 14, transform: open ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform 0.2s' }}>
+          {'\u25BC'}
+        </span>
+      </button>
+      {open && (
+        <div style={{ padding: '0 16px 14px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {items.map((item, i) => (
+            <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 12, color: C.textSecondary, lineHeight: 1.5 }}>
+              <span style={{ flexShrink: 0, fontSize: 14 }}>{item.icon}</span>
+              <span>{item.text}</span>
+            </div>
+          ))}
+          <div style={{ fontSize: 11, color: C.textMuted, fontStyle: 'italic', marginTop: 4, paddingLeft: 22 }}>
+            Forecasts are statistics, not advice. The hit rates show how far to trust them.
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
 
 /* ─── Header Block ─── */
 const HeaderBlock: React.FC<{
@@ -131,9 +195,9 @@ const HeaderBlock: React.FC<{
   );
 };
 
-/* ─── Summary Tiles ─── */
+/* ─── Summary Tiles (with Model Accuracy tooltip) ─── */
 const SummaryTiles: React.FC<{ bullish: number; bearish: number; neutral: number; accuracyAll: EtfAccuracy | null }> = ({ bullish, bearish, neutral, accuracyAll }) => {
-  const tiles: { label: string; value: string; color: string; bg: string; border: string; sub?: string }[] = [
+  const tiles: { label: string; value: string; color: string; bg: string; border: string; sub?: string; tip?: string }[] = [
     { label: 'Bullish', value: String(bullish), color: C.accentGreen, bg: 'rgba(34,197,94,0.1)', border: 'rgba(34,197,94,0.5)' },
     { label: 'Bearish', value: String(bearish), color: C.accentRed, bg: 'rgba(239,68,68,0.1)', border: 'rgba(239,68,68,0.5)' },
     { label: 'Neutral', value: String(neutral), color: C.neutral, bg: 'rgba(107,114,128,0.08)', border: C.cardBorder },
@@ -146,6 +210,7 @@ const SummaryTiles: React.FC<{ bullish: number; bearish: number; neutral: number
       sub: accuracyAll?.dir_hit_rate_20 != null
         ? `last 20 \u00B7 ${accuracyAll.dir_hits_20}/${accuracyAll.dir_n_20}`
         : 'builds after first graded day',
+      tip: "How often this screen's real forecasts were right over the last 20 graded days. Fills in after the first forecast is graded.",
     },
   ];
 
@@ -159,8 +224,9 @@ const SummaryTiles: React.FC<{ bullish: number; bearish: number; neutral: number
           <div style={{ fontSize: 48, fontWeight: 900, fontFamily: 'JetBrains Mono, monospace', color: t.color, lineHeight: 1, marginBottom: 8 }}>
             {t.value}
           </div>
-          <div style={{ fontSize: 11, fontWeight: 700, color: C.textSecondary, textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+          <div style={{ fontSize: 11, fontWeight: 700, color: C.textSecondary, textTransform: 'uppercase', letterSpacing: '0.08em', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             {t.label}
+            {t.tip && <InfoTip text={t.tip} />}
           </div>
           {t.sub && (
             <div style={{ fontSize: 9, color: C.textMuted, marginTop: 4 }}>{t.sub}</div>
@@ -293,6 +359,9 @@ const ETFForecastDashboard: React.FC = () => {
 
         {/* Header */}
         <HeaderBlock clock={clock} modelVersion={modelVersion} targetDate={targetDate} onRun={runNow} runStatus={runStatus} />
+
+        {/* §7  How to read this screen */}
+        <GuidePanel />
 
         {/* Summary tiles */}
         <SummaryTiles bullish={bullishCount} bearish={bearishCount} neutral={neutralCount} accuracyAll={accuracyAll} />
