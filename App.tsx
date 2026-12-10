@@ -56,6 +56,7 @@ import DisclaimerPage from './components/DisclaimerPage';
 import AdminPresence from './components/AdminPresence';
 import RobinhoodPage from './components/RobinhoodPage';
 import PortfolioHome from './components/PortfolioHome';
+import ETFForecastDashboard from './components/ETFForecast';
 import MarketPulse from './components/MarketPulse';
 import MarketMoodBanner from './components/MarketMoodBanner';
 import { DMProvider } from './components/dm/DMProvider';
@@ -947,6 +948,10 @@ const App: React.FC = () => {
                 backLabel={lifecycleFrom === 'smart-feed' ? 'Stock Feed' : lifecycleFrom === 'signals' ? 'Option Feed' : lifecycleFrom === 'structure' ? 'Structure' : lifecycleFrom === 'trending' ? 'Trending' : undefined}
                 onSymbolConsumed={() => setLifecycleSymbol(null)}
               />
+            </div>
+          ) : currentView === 'etf-forecast' ? (
+            <div className="flex-1 overflow-y-auto">
+              <ETFForecastDashboard />
             </div>
           ) : currentView === 'india-signals' ? (
             <div className="flex-1 overflow-y-auto">
