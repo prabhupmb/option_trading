@@ -64,10 +64,10 @@ const biasChip = (b: string) => {
 };
 
 /* ─── Chip ─── */
-const Chip: React.FC<{ label: string; bg: string; border: string; color: string }> = ({ label, bg, border, color }) => (
+const Chip: React.FC<{ label: string; bg: string; border: string; color: string; email?: boolean }> = ({ label, bg, border, color, email }) => (
   <span style={{
-    display: 'inline-flex', alignItems: 'center', padding: '2px 8px', borderRadius: 20,
-    background: bg, border: `1px solid ${border}`, fontSize: 10, fontWeight: 700,
+    display: 'inline-flex', alignItems: 'center', padding: email ? '2px 10px' : '2px 8px', borderRadius: 20,
+    background: bg, border: `1px solid ${border}`, fontSize: email ? 12 : 10, fontWeight: 700,
     color, letterSpacing: '0.06em', textTransform: 'uppercase',
   }}>
     {label}
@@ -184,8 +184,105 @@ const Tile: React.FC<{ f: EtfForecast }> = ({ f }) => {
   );
 };
 
+/* ─── Email Range Bar ─── */
+const EmailRangeBar: React.FC<{ f: EtfForecast }> = ({ f }) => {
+  const span = f.expected_high - f.expected_low;
+  const pad = span * 0.25;
+  const lo = f.expected_low - pad;
+  const hi = f.expected_high + pad;
+  const range = hi - lo;
+  if (range <= 0) return null;
+  const pct = (v: number) => Math.max(0, Math.min(100, ((v - lo) / range) * 100));
+
+  const bandLeft = pct(f.expected_low);
+  const bandRight = pct(f.expected_high);
+  const closePos = pct(f.base_close);
+
+  return (
+    <div>
+      <div style={{ position: 'relative', height: 14, borderRadius: 4, background: C.innerRowBg }}>
+        <div style={{
+          position: 'absolute', left: `${bandLeft}%`, width: `${bandRight - bandLeft}%`, top: 0, bottom: 0,
+          background: 'rgba(34,197,94,0.18)', borderLeft: '1px solid rgba(34,197,94,0.4)', borderRight: '1px solid rgba(34,197,94,0.4)',
+          borderRadius: 3,
+        }} />
+        <div style={{
+          position: 'absolute', left: `${closePos}%`, top: 0, bottom: 0, width: 2,
+          background: '#fff', transform: 'translateX(-50%)', opacity: 0.9,
+        }} />
+        <div style={{
+          position: 'absolute', left: `${(bandLeft + bandRight) / 2}%`, top: '50%',
+          transform: 'translate(-50%, -50%)', fontSize: 9, color: 'rgba(34,197,94,0.7)', fontWeight: 700,
+          letterSpacing: '0.04em', textTransform: 'uppercase', whiteSpace: 'nowrap',
+        }}>
+          Normal day
+        </div>
+      </div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 3, fontSize: 14, fontFamily: 'JetBrains Mono, monospace', color: C.textMuted }}>
+        <span>{fmtPrice(f.expected_low)}</span>
+        <span>{fmtPrice(f.expected_high)}</span>
+      </div>
+    </div>
+  );
+};
+
+/* ─── Email Tile (single row, full width) ─── */
+const EmailTile: React.FC<{ f: EtfForecast }> = ({ f }) => {
+  const bc = biasChip(f.bias);
+  const invText = f.invalidation != null
+    ? `Wrong ${f.invalidation > f.base_close ? 'above' : 'below'} ${fmtPrice(f.invalidation)}`
+    : null;
+
+  return (
+    <div style={{
+      background: C.cardBg, border: `1px solid ${C.cardBorder}`, borderRadius: 10,
+      padding: 14, display: 'flex', flexDirection: 'column', gap: 8,
+    }}>
+      {/* Row 1: symbol + chips */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <span style={{ fontSize: 22, fontWeight: 900, fontFamily: 'JetBrains Mono, monospace', color: C.textPrimary }}>{f.symbol}</span>
+        <div style={{ display: 'flex', gap: 4, marginLeft: 'auto', flexShrink: 0 }}>
+          <Chip label={f.bias} {...bc} email />
+          <Chip
+            label={f.strength}
+            bg={f.strength === 'STRONG' ? bc.bg : 'rgba(107,114,128,0.08)'}
+            border={f.strength === 'STRONG' ? bc.border : C.cardBorder}
+            color={f.strength === 'STRONG' ? bc.color : C.textSecondary}
+            email
+          />
+          {f.low_edge && <Chip label="LOW EDGE" bg="rgba(245,158,11,0.12)" border="rgba(245,158,11,0.5)" color={C.accentAmber} email />}
+        </div>
+      </div>
+
+      {/* Row 2: hit rate + invalidation */}
+      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
+          <span style={{ fontSize: 26, fontWeight: 900, fontFamily: 'JetBrains Mono, monospace', color: C.textPrimary }}>
+            {f.confidence_pct.toFixed(1)}%
+          </span>
+          <span style={{ fontSize: 15, color: C.textSecondary }}>hit rate</span>
+        </div>
+        {invText && (
+          <span style={{ fontSize: 15, color: C.textMuted }}>{invText}</span>
+        )}
+      </div>
+
+      {/* Row 3: range bar */}
+      <EmailRangeBar f={f} />
+
+      {/* Row 4: low edge warning */}
+      {f.low_edge && (
+        <div style={{ fontSize: 15, color: C.textMuted, fontStyle: 'italic' }}>
+          Close to a coin flip {'\u2014'} treat the direction lightly.
+        </div>
+      )}
+    </div>
+  );
+};
+
 /* ─── Main Share Card ─── */
 const EtfShareCard: React.FC = () => {
+  const isEmail = new URLSearchParams(window.location.search).get('layout') === 'email';
   const [forecasts, setForecasts] = useState<EtfForecast[] | null>(null);
   const [scores, setScores] = useState<EtfScore[]>([]);
   const [errored, setErrored] = useState(false);
@@ -250,15 +347,18 @@ const EtfShareCard: React.FC = () => {
     document.fonts.ready.then(setReady);
   }, [forecasts, errored]);
 
+  const cardWidth = isEmail ? 600 : 1200;
+  const cardPadding = isEmail ? 20 : 32;
+
   // Loading: empty card, no data-ready
   if (forecasts === null && !errored) {
-    return <div id="etf-card" ref={cardRef} style={{ width: 1200, background: C.pageBg }} />;
+    return <div id="etf-card" ref={cardRef} style={{ width: cardWidth, background: C.pageBg }} />;
   }
 
   // Error / empty
   if (errored || !forecasts || forecasts.length === 0) {
     return (
-      <div id="etf-card" ref={cardRef} style={{ width: 1200, padding: 32, background: C.pageBg, fontFamily: 'Inter, sans-serif' }}>
+      <div id="etf-card" ref={cardRef} style={{ width: cardWidth, padding: cardPadding, background: C.pageBg, fontFamily: 'Inter, sans-serif' }}>
         <div style={{ textAlign: 'center', padding: '80px 0', color: C.textMuted, fontSize: 16, fontWeight: 600 }}>
           No forecast today
         </div>
@@ -273,6 +373,84 @@ const EtfShareCard: React.FC = () => {
   const neutral = forecasts.filter(f => f.bias === 'NEUTRAL').length;
   const hits = scores.filter(s => s.result === 'HIT').length;
 
+  /* ─── Email layout ─── */
+  if (isEmail) {
+    return (
+      <div
+        id="etf-card"
+        ref={cardRef}
+        style={{
+          width: 600, padding: 20, background: C.pageBg,
+          fontFamily: 'Inter, sans-serif', color: C.textPrimary,
+          overflow: 'hidden',
+        }}
+      >
+        {/* Header */}
+        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 20 }}>
+          <div>
+            <div style={{ fontSize: 20, fontWeight: 900, color: C.textPrimary }}>
+              TradingKarna {'\u00B7'} Tomorrow{'\u2019'}s ETF Outlook
+            </div>
+            <div style={{ fontSize: 14, color: C.textSecondary, marginTop: 4 }}>
+              For {fmtDate(targetDate)} {'\u00B7'} based on {fmtDate(baseDate, false)} close
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: 12, flexShrink: 0 }}>
+            {[
+              { label: 'Bullish', count: bullish, color: C.accentGreen },
+              { label: 'Bearish', count: bearish, color: C.accentRed },
+              { label: 'Neutral', count: neutral, color: C.neutral },
+            ].map(c => (
+              <div key={c.label} style={{ textAlign: 'center' }}>
+                <div style={{ fontSize: 22, fontWeight: 900, fontFamily: 'JetBrains Mono, monospace', color: c.color, lineHeight: 1 }}>{c.count}</div>
+                <div style={{ fontSize: 9, fontWeight: 700, color: C.textSecondary, textTransform: 'uppercase', letterSpacing: '0.08em', marginTop: 2 }}>{c.label}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Stacked tiles */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 16 }}>
+          {forecasts.map(f => <EmailTile key={f.symbol} f={f} />)}
+        </div>
+
+        {/* Scorecard */}
+        {scores.length > 0 && (
+          <div style={{
+            padding: '10px 14px', background: C.innerRowBg, borderRadius: 8, marginBottom: 16,
+          }}>
+            <span style={{ fontSize: 15, fontWeight: 700, color: C.textSecondary }}>
+              Yesterday: {hits} of {scores.length} right
+            </span>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+              {scores.map(s => {
+                const isHit = s.result === 'HIT';
+                return (
+                  <span key={s.symbol} style={{
+                    display: 'inline-flex', alignItems: 'center', gap: 3, padding: '2px 10px', borderRadius: 12,
+                    background: isHit ? 'rgba(34,197,94,0.12)' : 'rgba(239,68,68,0.12)',
+                    border: `1px solid ${isHit ? 'rgba(34,197,94,0.4)' : 'rgba(239,68,68,0.4)'}`,
+                    fontSize: 12, fontWeight: 700, color: isHit ? C.accentGreen : C.accentRed,
+                  }}>
+                    {s.symbol} {isHit ? '\u2713' : '\u2717'}
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Footer */}
+        <div style={{ textAlign: 'center', paddingTop: 10, borderTop: `1px solid ${C.cardBorder}` }}>
+          <span style={{ fontSize: 12, color: C.textMuted }}>
+            tradingkarna.com {'\u00B7'} Statistics, not advice.
+          </span>
+        </div>
+      </div>
+    );
+  }
+
+  /* ─── Default wide layout (unchanged) ─── */
   return (
     <div
       id="etf-card"
