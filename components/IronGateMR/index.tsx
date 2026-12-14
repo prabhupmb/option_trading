@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
+import { supabase } from '../../services/supabase';
 import { C, MONO } from './constants';
-import { useIronGateMR } from './useIronGateMR';
+import { useIronGateMR, type MRTableConfig } from './useIronGateMR';
 import { useMdBars, type Timeframe } from '../../hooks/useMdBars';
 import { OpenPositionCard } from './OpenPositionCard';
 import { EnteringTable } from './EnteringTable';
@@ -8,7 +9,18 @@ import { HistoryTable } from './HistoryTable';
 import { ShadowTable } from './ShadowTable';
 import { ScorecardTab } from './ScorecardTab';
 import { SkipsTable } from './SkipsTable';
-import type { MRSubTab, Toast, MRScorecard, MRPromotion } from './types';
+import type { MRSubTab, Toast, MRScorecard, MRPromotion, MRHistoryPosition } from './types';
+
+/* ── Dashboard config (allows reuse for STOCK MR) ── */
+export interface MRDashboardConfig {
+  title: string;
+  tablePrefix: string;
+  scanWebhook: string;
+  closeWebhook: string;
+  vehicle: 'OPTION' | 'STOCK';
+  subtitle?: string;
+  paperLine?: string;
+}
 
 /* ── Keyframe styles ── */
 const STYLES = `
@@ -90,12 +102,53 @@ const PromotionMeter: React.FC<{ promo: MRPromotion | undefined }> = ({ promo })
   );
 };
 
+/* ── Default config (Iron Gate MR) ── */
+const IRON_MR_CONFIG: MRDashboardConfig = {
+  title: 'IRON GATE MR \u2014 Mean Reversion in Trend',
+  tablePrefix: 'iron_mr_',
+  scanWebhook: '/webhook/iron-mr-scan',
+  closeWebhook: '/webhook/iron-mr-close',
+  vehicle: 'OPTION',
+};
+
+/* ── Compute scorecard from closed positions (for STOCK vehicle without views) ── */
+function computeScorecard(history: MRHistoryPosition[]): MRScorecard | null {
+  if (history.length === 0) return null;
+  const wins = history.filter(h => h.status === 'WIN').length;
+  const losses = history.filter(h => h.status === 'LOSS').length;
+  const trades = history.length;
+  const winPnls = history.filter(h => h.status === 'WIN').map(h => h.pnl_pct ?? 0);
+  const lossPnls = history.filter(h => h.status !== 'WIN').map(h => h.pnl_pct ?? 0);
+  const avgWin = winPnls.length ? winPnls.reduce((a, b) => a + b, 0) / winPnls.length : 0;
+  const avgLoss = lossPnls.length ? Math.abs(lossPnls.reduce((a, b) => a + b, 0) / lossPnls.length) : 0;
+  const totalPnl = history.reduce((a, h) => a + (h.pnl_pct ?? 0), 0);
+  const grossWin = winPnls.reduce((a, b) => a + b, 0);
+  const grossLoss = Math.abs(lossPnls.reduce((a, b) => a + b, 0));
+  return {
+    engine: 'MR_LIVE',
+    trades,
+    wins,
+    win_pct: trades > 0 ? (wins / trades) * 100 : null,
+    avg_pnl_pct: trades > 0 ? totalPnl / trades : null,
+    avg_win_pct: winPnls.length > 0 ? avgWin : null,
+    avg_loss_pct: lossPnls.length > 0 ? -avgLoss : null,
+    profit_factor: grossLoss > 0 ? grossWin / grossLoss : null,
+    total_pnl_pct: totalPnl,
+    last_close: null,
+  };
+}
+
 /* ── Main Component ── */
 interface DashboardProps {
   onExecute?: (signal: any) => void;
+  config?: MRDashboardConfig;
 }
 
-const IronGateMRDashboard: React.FC<DashboardProps> = ({ onExecute }) => {
+const IronGateMRDashboard: React.FC<DashboardProps> = ({ onExecute, config: cfgProp }) => {
+  const cfg = cfgProp ?? IRON_MR_CONFIG;
+  const isStock = cfg.vehicle === 'STOCK';
+  const tableConfig: MRTableConfig = { tablePrefix: cfg.tablePrefix, hasViews: !isStock };
+
   const [activeTab, setActiveTab] = useState<MRSubTab>('open');
   const [scanStatus, setScanStatus] = useState<'idle' | 'scanning' | 'ok' | 'err'>('idle');
   const [scanPreview, setScanPreview] = useState<string | null>(null);
@@ -106,12 +159,16 @@ const IronGateMRDashboard: React.FC<DashboardProps> = ({ onExecute }) => {
     open, pendingSignals, history, scorecard, promotion, weekly,
     lastScan, shadow, skips, loading, connected, error, toasts,
     refetch, dismissToast,
-  } = useIronGateMR();
+  } = useIronGateMR(tableConfig);
 
   const barSymbols = useMemo(() => open.map(p => p.symbol), [open]);
   const { barsBySymbol } = useMdBars(barSymbols, chartTf);
 
-  const liveSC = scorecard.find(s => s.engine === 'MR_LIVE');
+  // For STOCK vehicle, compute scorecard from history if no views
+  const effectiveSC: MRScorecard | null = isStock
+    ? computeScorecard(history)
+    : scorecard.find(s => s.engine === 'MR_LIVE') ?? null;
+  const liveSC = isStock ? effectiveSC : scorecard.find(s => s.engine === 'MR_LIVE');
   const livePromo = promotion.find(p => p.engine === 'MR_LIVE');
 
   /* ── Scan handler ── */
@@ -120,19 +177,36 @@ const IronGateMRDashboard: React.FC<DashboardProps> = ({ onExecute }) => {
     setScanStatus('scanning');
     setScanPreview(null);
     try {
-      const res = await fetch(`${N8N_BASE}/webhook/iron-mr-scan`, {
+      const res = await fetch(`${N8N_BASE}${cfg.scanWebhook}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-TK-Secret': TK_SECRET },
-        body: JSON.stringify({ triggered_by: 'manual' }),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
       });
       if (res.ok) {
         const body = await res.json().catch(() => null);
         setScanStatus('ok');
+        // For preview mode, show candidates
         if (body?.candidates?.length) {
           setScanPreview(`Preview: ${body.candidates.map((c: any) => c.symbol || c).join(', ')}`);
           setTimeout(() => setScanPreview(null), 8000);
         }
-        refetch();
+        if (lastScan?.notes?.mode !== 'PREVIEW' || !body?.candidates) {
+          // Immediate refetch for LIVE mode
+          refetch();
+        } else {
+          // PREVIEW: poll for newer scan_run row
+          const clickedAt = new Date().toISOString();
+          let polls = 0;
+          const pollId = setInterval(async () => {
+            polls++;
+            if (polls > 18) { clearInterval(pollId); return; } // 3 min max
+            const { data } = await supabase.from(`${cfg.tablePrefix}scan_runs`).select('ran_at').order('ran_at', { ascending: false }).limit(1);
+            if (data?.[0] && data[0].ran_at > clickedAt) {
+              clearInterval(pollId);
+              refetch();
+            }
+          }, 10_000);
+        }
       } else {
         setScanStatus('err');
       }
@@ -147,14 +221,14 @@ const IronGateMRDashboard: React.FC<DashboardProps> = ({ onExecute }) => {
   const handleClose = async (positionId: string) => {
     setCloseResult(null);
     try {
-      const res = await fetch(`${N8N_BASE}/webhook/iron-mr-close`, {
+      const res = await fetch(`${N8N_BASE}${cfg.closeWebhook}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ position_id: positionId }),
       });
       const body = await res.json().catch(() => null);
       if (body?.ok) {
-        setCloseResult({ msg: `Closed at $${body.exit_price?.toFixed(2)} (${body.pnl_pct?.toFixed(2)}%)`, ok: true });
+        setCloseResult({ msg: `Closed ${body.symbol} at $${body.exit_price?.toFixed(2)} (${body.pnl_pct?.toFixed(2)}%)`, ok: true });
         refetch();
       } else {
         setCloseResult({ msg: body?.error || 'Close failed', ok: false });
@@ -173,7 +247,14 @@ const IronGateMRDashboard: React.FC<DashboardProps> = ({ onExecute }) => {
     exits: lastScan.exits_flagged ?? 0,
     hasErrors: (lastScan.notes?.errors?.length ?? 0) > 0,
     isPreview: lastScan.notes?.mode === 'PREVIEW',
+    hub: (lastScan.notes as any)?.hub as { hub_ok?: number; td_fallback?: number; hub_down?: boolean } | null ?? null,
   } : null;
+
+  /* ── Stock-specific subtitle and paper line ── */
+  const headerSubtitle = isStock
+    ? (cfg.subtitle ?? 'Buy sharp dips (RSI2<10) above the 200-day; short spikes (RSI2>90) below it. Exit when price crosses the 5-day average. Stop 3\u00D7 ATR. Max 10 days.')
+    : 'Buy sharp dips (RSI2<10) above the 200-day; short spikes (RSI2>90) below it. Exit when price crosses the 5-day average. Stop 3x ATR. Max 10 days.';
+  const closedCount = history.length;
 
   /* ── Tab definitions ── */
   const tabs: { id: MRSubTab; label: string; count: number }[] = [
@@ -219,7 +300,7 @@ const IronGateMRDashboard: React.FC<DashboardProps> = ({ onExecute }) => {
           {/* Title row */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 10 }}>
             <span style={{ fontSize: 18, fontWeight: 900, color: C.textPrimary, letterSpacing: '-0.02em' }}>
-              IRON GATE MR &mdash; Mean Reversion in Trend
+              {cfg.title}
             </span>
             <span style={{
               fontSize: 9, fontWeight: 800, padding: '3px 10px', borderRadius: 20,
@@ -238,7 +319,7 @@ const IronGateMRDashboard: React.FC<DashboardProps> = ({ onExecute }) => {
 
           {/* Rule */}
           <p style={{ fontSize: 11, color: C.textSecondary, margin: '0 0 12px 0', lineHeight: 1.5 }}>
-            Buy sharp dips (RSI2&lt;10) above the 200-day; short spikes (RSI2&gt;90) below it. Exit when price crosses the 5-day average. Stop 3x ATR. Max 10 days.
+            {headerSubtitle}
           </p>
 
           {/* KPI chips */}
@@ -250,8 +331,14 @@ const IronGateMRDashboard: React.FC<DashboardProps> = ({ onExecute }) => {
             <KPIChip label="Total P&L" value={liveSC?.total_pnl_pct != null ? `${liveSC.total_pnl_pct >= 0 ? '+' : ''}${liveSC.total_pnl_pct.toFixed(2)}%` : '-'} color={(liveSC?.total_pnl_pct ?? 0) >= 0 ? C.accentGreen : C.accentRed} />
           </div>
 
-          {/* Promotion meter */}
-          <PromotionMeter promo={livePromo} />
+          {/* Promotion meter (option only) / Paper line (stock) */}
+          {isStock ? (
+            <div style={{ fontSize: 10, color: C.textMuted, fontStyle: 'italic' }}>
+              {cfg.paperLine ?? `Paper tracking \u00B7 backtest 62.9% win / PF 1.19 \u00B7 ${closedCount} live trade${closedCount !== 1 ? 's' : ''}`}
+            </div>
+          ) : (
+            <PromotionMeter promo={livePromo} />
+          )}
 
           {/* Last scan + Scan Now */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginTop: 12, paddingTop: 12, borderTop: `1px solid ${C.cardBorder}` }}>
@@ -263,6 +350,13 @@ const IronGateMRDashboard: React.FC<DashboardProps> = ({ onExecute }) => {
                 <span>Exits: <span style={{ color: C.amber, fontFamily: MONO }}>{scanInfo.exits}</span></span>
                 {scanInfo.hasErrors && <span style={{ fontSize: 9, fontWeight: 800, padding: '2px 7px', borderRadius: 4, background: 'rgba(239,68,68,0.12)', border: '1px solid rgba(239,68,68,0.4)', color: C.accentRed }}>ERRORS</span>}
                 {scanInfo.isPreview && <span style={{ fontSize: 9, fontWeight: 800, padding: '2px 7px', borderRadius: 4, background: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.4)', color: C.amber }}>PREVIEW</span>}
+                {isStock && scanInfo.hub && (
+                  scanInfo.hub.hub_down
+                    ? <span style={{ fontSize: 9, fontWeight: 800, padding: '2px 7px', borderRadius: 4, background: 'rgba(239,68,68,0.12)', border: '1px solid rgba(239,68,68,0.4)', color: C.accentRed }}>HUB DOWN</span>
+                    : <span style={{ fontSize: 9, fontWeight: 700, padding: '2px 7px', borderRadius: 4, background: C.innerRowBg, border: `1px solid ${C.cardBorder}`, color: C.textSecondary }}>
+                        Hub {scanInfo.hub.hub_ok ?? 0} {'\u00B7'} TD {scanInfo.hub.td_fallback ?? 0}
+                      </span>
+                )}
               </div>
             )}
             <button onClick={handleScan} disabled={scanStatus === 'scanning'} style={{
@@ -333,7 +427,8 @@ const IronGateMRDashboard: React.FC<DashboardProps> = ({ onExecute }) => {
                     tf={chartTf}
                     onTfChange={setChartTf}
                     onClose={handleClose}
-                    onExecute={onExecute}
+                    onExecute={isStock ? undefined : onExecute}
+                    vehicle={cfg.vehicle}
                   />
                 ))}
               </div>
@@ -341,7 +436,7 @@ const IronGateMRDashboard: React.FC<DashboardProps> = ({ onExecute }) => {
           )}
 
           {activeTab === 'entering' && (
-            <EnteringTable signals={pendingSignals} loading={loading} />
+            <EnteringTable signals={pendingSignals} loading={loading} vehicle={cfg.vehicle} />
           )}
 
           {activeTab === 'history' && (
@@ -353,7 +448,7 @@ const IronGateMRDashboard: React.FC<DashboardProps> = ({ onExecute }) => {
           )}
 
           {activeTab === 'scorecard' && (
-            <ScorecardTab scorecard={scorecard} weekly={weekly} loading={loading} />
+            <ScorecardTab scorecard={isStock && effectiveSC ? [effectiveSC] : scorecard} weekly={weekly} loading={loading} />
           )}
 
           {activeTab === 'skips' && (
@@ -364,7 +459,7 @@ const IronGateMRDashboard: React.FC<DashboardProps> = ({ onExecute }) => {
         {/* Footer */}
         <div style={{ textAlign: 'center', paddingTop: 16, borderTop: `1px solid ${C.cardBorder}` }}>
           <p style={{ margin: 0, fontSize: 10, color: C.textMuted, textTransform: 'uppercase', letterSpacing: '0.1em' }}>
-            Iron Gate MR &bull; Mean Reversion in Trend &bull; Realtime via Supabase
+            {cfg.title} &bull; Realtime via Supabase
           </p>
         </div>
       </div>

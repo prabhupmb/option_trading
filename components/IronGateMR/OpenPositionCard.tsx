@@ -42,9 +42,11 @@ interface Props {
   onTfChange: (tf: Timeframe) => void;
   onClose: (id: string) => void;
   onExecute?: (signal: any) => void;
+  vehicle?: 'OPTION' | 'STOCK';
 }
 
-export const OpenPositionCard: React.FC<Props> = ({ pos, bars, tf, onTfChange, onClose, onExecute }) => {
+export const OpenPositionCard: React.FC<Props> = ({ pos, bars, tf, onTfChange, onClose, onExecute, vehicle = 'OPTION' }) => {
+  const isStockVehicle = vehicle === 'STOCK';
   const [confirmClose, setConfirmClose] = useState(false);
   const isLong = pos.side === 'LONG';
   const pnl = pos.pnl_pct ?? 0;
@@ -70,11 +72,13 @@ export const OpenPositionCard: React.FC<Props> = ({ pos, bars, tf, onTfChange, o
             background: isLong ? 'rgba(34,197,94,0.15)' : 'rgba(239,68,68,0.15)',
             border: `1px solid ${isLong ? 'rgba(34,197,94,0.5)' : 'rgba(239,68,68,0.5)'}`,
             color: isLong ? C.longColor : C.shortColor,
-          }}>{pos.side}</span>
-          <span style={{
-            fontSize: 9, fontWeight: 700, padding: '2px 7px', borderRadius: 4,
-            background: 'rgba(59,130,246,0.12)', border: '1px solid rgba(59,130,246,0.3)', color: '#60A5FA',
-          }}>{pos.option_type}</span>
+          }}>{isStockVehicle ? (isLong ? 'BUY' : 'SHORT') : pos.side}</span>
+          {!isStockVehicle && (
+            <span style={{
+              fontSize: 9, fontWeight: 700, padding: '2px 7px', borderRadius: 4,
+              background: 'rgba(59,130,246,0.12)', border: '1px solid rgba(59,130,246,0.3)', color: '#60A5FA',
+            }}>{pos.option_type}</span>
+          )}
           {pos.corr_group && (
             <span style={{ fontSize: 9, fontWeight: 700, padding: '2px 7px', borderRadius: 4, background: C.innerRowBg, border: `1px solid ${C.cardBorder}`, color: C.textSecondary }}>
               {pos.corr_group}
@@ -159,9 +163,18 @@ export const OpenPositionCard: React.FC<Props> = ({ pos, bars, tf, onTfChange, o
           fontSize: 9, color: C.textMuted, borderTop: `1px solid ${C.cardBorder}`, paddingTop: 10, flexWrap: 'wrap', gap: 6,
         }}>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-            <span>{pos.suggested_qty} sh</span>
-            <span>Risk <span style={{ color: C.accentRed, fontFamily: MONO }}>{fmt(pos.risk_dollars)}</span></span>
-            {pos.option_hint && <span style={{ color: C.blue }}>{pos.option_hint}</span>}
+            {isStockVehicle ? (
+              <>
+                <span>{pos.suggested_qty} sh {'\u00B7'} risk {fmt(pos.risk_dollars)} {'\u00B7'} {fmt(pos.notional)}</span>
+                {pos.option_hint && <span style={{ color: C.textMuted, fontStyle: 'italic' }}>{pos.option_hint}</span>}
+              </>
+            ) : (
+              <>
+                <span>{pos.suggested_qty} sh</span>
+                <span>Risk <span style={{ color: C.accentRed, fontFamily: MONO }}>{fmt(pos.risk_dollars)}</span></span>
+                {pos.option_hint && <span style={{ color: C.blue }}>{pos.option_hint}</span>}
+              </>
+            )}
             <span>MFE <span style={{ color: C.accentGreen, fontFamily: MONO }}>{pctFmt(pos.mfe_pct)}</span></span>
             <span>MAE <span style={{ color: C.accentRed, fontFamily: MONO }}>{pctFmt(pos.mae_pct)}</span></span>
             <span>{timeSince(pos.last_checked_at)}</span>

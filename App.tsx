@@ -22,7 +22,7 @@ import QuickTradePage from './components/QuickTradePage';
 import AutoTradePage from './components/AutoTradePage';
 import IronGateTracker from './components/IronGateTracker';
 import IronGateDayTracker from './components/IronGateDayTracker';
-import IronGateMRDashboard from './components/IronGateMR';
+import IronGateMRDashboard, { type MRDashboardConfig } from './components/IronGateMR';
 import StockGateDayTracker from './components/StockGateDayTracker';
 import StockGateTracker from './components/StockGateTracker';
 import StockDecisionHistory from './components/StockDecisionHistory';
@@ -66,17 +66,25 @@ import { useBrokerContext } from './context/BrokerContext';
 
 // ─── STOCK FEED VIEW (sub-tabs: Signal Feed + Stock Gate) ─────
 
+const STOCK_MR_CONFIG: MRDashboardConfig = {
+  title: 'STOCK MR \u2014 Mean Reversion in Trend',
+  tablePrefix: 'stock_mr_',
+  scanWebhook: '/webhook/stock-mr-scan',
+  closeWebhook: '/webhook/stock-mr-close',
+  vehicle: 'STOCK',
+};
+
 const StockFeedView: React.FC<{ onExecute: (s: any) => void; role?: string; onNavigateToLifecycle?: (symbol: string) => void }> = ({ onExecute, role, onNavigateToLifecycle }) => {
-  const [stockTab, setStockTab] = React.useState<'signal-feed' | 'stock-gate' | 'stock-gate-day' | 'stage-tracker' | 'dip-buy'>('stock-gate');
+  const [stockTab, setStockTab] = React.useState<'signal-feed' | 'stock-gate' | 'stock-gate-day' | 'stage-tracker' | 'dip-buy' | 'stock-mr'>('stock-gate');
   return (
     <div className="flex-1 flex flex-col overflow-hidden">
       <div className="flex items-center gap-1 px-8 pt-5 pb-0 border-b border-gray-100 dark:border-white/5 bg-white dark:bg-transparent">
         {([
-          { id: 'stock-gate',     label: 'Stock Gate',     icon: 'trending_up',   sub: 'Swing trade · 1–4 weeks', adminOnly: false },
-          { id: 'stock-gate-day', label: 'Stock Gate Day', icon: 'bolt',          sub: 'Day trade · intraday',    adminOnly: false },
-          { id: 'signal-feed',    label: 'Signal Feed',    icon: 'query_stats',   sub: null,                      adminOnly: true  },
-          { id: 'stage-tracker',  label: 'Stage Tracker',  icon: 'account_tree',  sub: null,                      adminOnly: true  },
-        ] as const).filter(tab => !tab.adminOnly || role === 'admin').map(tab => (
+          { id: 'stock-gate' as const,     label: 'Stock Gate',     icon: 'trending_up',   sub: 'Swing trade · 1–4 weeks', adminOnly: false },
+          { id: 'stock-gate-day' as const, label: 'Stock Gate Day', icon: 'bolt',          sub: 'Day trade · intraday',    adminOnly: false },
+          { id: 'signal-feed' as const,    label: 'Signal Feed',    icon: 'query_stats',   sub: null,                      adminOnly: true  },
+          { id: 'stage-tracker' as const,  label: 'Stage Tracker',  icon: 'account_tree',  sub: null,                      adminOnly: true  },
+        ]).filter(tab => !tab.adminOnly || role === 'admin').map(tab => (
           <button
             key={tab.id}
             onClick={() => setStockTab(tab.id)}
@@ -102,6 +110,16 @@ const StockFeedView: React.FC<{ onExecute: (s: any) => void; role?: string; onNa
           <TrendingDown className="w-4 h-4" />
           Dip Buy
         </button>
+        <button
+          onClick={() => setStockTab('stock-mr')}
+          className={`flex items-center gap-1.5 px-4 py-2.5 text-xs font-bold uppercase tracking-wider border-b-2 transition-all ${stockTab === 'stock-mr'
+            ? 'border-rh-green text-rh-green'
+            : 'border-transparent text-slate-400 hover:text-slate-700 dark:hover:text-white'
+            }`}
+        >
+          <span className="material-symbols-outlined text-base">swap_vert</span>
+          Stock MR
+        </button>
       </div>
       {stockTab === 'stock-gate' && (
         <div className="flex-1 overflow-y-auto">
@@ -126,6 +144,11 @@ const StockFeedView: React.FC<{ onExecute: (s: any) => void; role?: string; onNa
       {stockTab === 'dip-buy' && (
         <div className="flex-1 overflow-y-auto">
           <DipBuyScreen />
+        </div>
+      )}
+      {stockTab === 'stock-mr' && (
+        <div className="flex-1 overflow-y-auto">
+          <IronGateMRDashboard config={STOCK_MR_CONFIG} />
         </div>
       )}
     </div>

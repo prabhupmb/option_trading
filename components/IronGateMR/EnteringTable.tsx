@@ -5,9 +5,10 @@ import type { MRSignal } from './types';
 interface Props {
   signals: MRSignal[];
   loading: boolean;
+  vehicle?: 'OPTION' | 'STOCK';
 }
 
-export const EnteringTable: React.FC<Props> = ({ signals, loading }) => {
+export const EnteringTable: React.FC<Props> = ({ signals, loading, vehicle = 'OPTION' }) => {
   if (loading) return <div style={{ textAlign: 'center', padding: 40, color: C.textMuted }}>Loading signals...</div>;
   if (signals.length === 0) return (
     <div style={{ textAlign: 'center', padding: 60, color: C.textMuted }}>
@@ -53,17 +54,19 @@ export const EnteringTable: React.FC<Props> = ({ signals, loading }) => {
               <td style={{ padding: '8px 10px', color: C.textMuted }}>{s.corr_group ?? '-'}</td>
               <td style={{ padding: '8px 10px', fontFamily: MONO, color: C.textMuted, fontSize: 10 }}>{s.signal_date ?? '-'}</td>
               <td style={{ padding: '8px 10px' }}>
-                <button
-                  disabled
-                  title="Available after fill (~9:32 ET)"
-                  style={{
-                    padding: '3px 10px', borderRadius: 4, fontSize: 9, fontWeight: 800, textTransform: 'uppercase',
-                    background: C.innerRowBg, border: `1px solid ${C.cardBorder}`, color: C.textMuted,
-                    cursor: 'not-allowed', opacity: 0.5,
-                  }}
-                >
-                  Buy {s.side === 'LONG' ? 'Call' : 'Put'}
-                </button>
+                {vehicle === 'OPTION' && (
+                  <button
+                    disabled
+                    title="Available after fill (~9:32 ET)"
+                    style={{
+                      padding: '3px 10px', borderRadius: 4, fontSize: 9, fontWeight: 800, textTransform: 'uppercase',
+                      background: C.innerRowBg, border: `1px solid ${C.cardBorder}`, color: C.textMuted,
+                      cursor: 'not-allowed', opacity: 0.5,
+                    }}
+                  >
+                    Buy {s.side === 'LONG' ? 'Call' : 'Put'}
+                  </button>
+                )}
               </td>
             </tr>
           ))}

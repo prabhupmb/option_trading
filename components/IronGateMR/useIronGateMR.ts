@@ -33,6 +33,14 @@ function mkToast(message: string, type: Toast['type']): Toast {
   return { id: String(++_seq), message, type };
 }
 
+/* ── Config for table prefix ── */
+export interface MRTableConfig {
+  tablePrefix: string;         // 'iron_mr_' or 'stock_mr_'
+  hasViews?: boolean;          // iron_mr has v_iron_mr_* views; stock_mr doesn't
+}
+
+const DEFAULT_CONFIG: MRTableConfig = { tablePrefix: 'iron_mr_', hasViews: true };
+
 /* ── Hook ── */
 export interface IronGateMRState {
   open: MROpenPosition[];
@@ -52,7 +60,8 @@ export interface IronGateMRState {
   dismissToast: (id: string) => void;
 }
 
-export function useIronGateMR(): IronGateMRState {
+export function useIronGateMR(config: MRTableConfig = DEFAULT_CONFIG): IronGateMRState {
+  const { tablePrefix: tp, hasViews } = config;
   const [open, setOpen] = useState<MROpenPosition[]>([]);
   const [pendingSignals, setPendingSignals] = useState<MRSignal[]>([]);
   const [history, setHistory] = useState<MRHistoryPosition[]>([]);
@@ -81,25 +90,30 @@ export function useIronGateMR(): IronGateMRState {
   const fetchAll = useCallback(async () => {
     setLoading(true);
     try {
+      // Open positions: use view if available, else direct query
+      const openQ = hasViews
+        ? supabase.from(`v_${tp}open`).select('*')
+        : supabase.from(`${tp}positions`).select('*').eq('status', 'OPEN').order('entry_at', { ascending: false });
+
       const [openR, sigR, histR, scR, proR, wkR, scanR, shR, skR] = await Promise.all([
-        supabase.from('v_iron_mr_open').select('*'),
-        supabase.from('iron_mr_signals').select('*').eq('state', 'PENDING'),
-        supabase.from('iron_mr_positions').select('*').in('status', ['WIN', 'LOSS', 'MANUAL_CLOSE']).order('closed_at', { ascending: false }).limit(200),
-        supabase.from('v_iron_mr_scorecard').select('*'),
-        supabase.from('v_iron_mr_promotion').select('*'),
-        supabase.from('v_iron_mr_weekly').select('*').order('week', { ascending: false }).limit(20),
-        supabase.from('iron_mr_scan_runs').select('*').order('ran_at', { ascending: false }).limit(1),
-        supabase.from('iron_mr_shadow').select('*'),
-        supabase.from('iron_mr_skips').select('*').order('created_at', { ascending: false }).limit(50),
+        openQ,
+        supabase.from(`${tp}signals`).select('*').eq('state', 'PENDING'),
+        supabase.from(`${tp}positions`).select('*').in('status', ['WIN', 'LOSS', 'MANUAL_CLOSE']).order('closed_at', { ascending: false }).limit(200),
+        hasViews ? supabase.from(`v_${tp}scorecard`).select('*') : Promise.resolve({ data: [], error: null }),
+        hasViews ? supabase.from(`v_${tp}promotion`).select('*') : Promise.resolve({ data: [], error: null }),
+        hasViews ? supabase.from(`v_${tp}weekly`).select('*').order('week', { ascending: false }).limit(20) : Promise.resolve({ data: [], error: null }),
+        supabase.from(`${tp}scan_runs`).select('*').order('ran_at', { ascending: false }).limit(1),
+        supabase.from(`${tp}shadow`).select('*'),
+        supabase.from(`${tp}skips`).select('*').order('created_at', { ascending: false }).limit(100),
       ]);
 
       if (openR.error) throw openR.error;
       setOpen((openR.data || []) as MROpenPosition[]);
       setPendingSignals((sigR.data || []) as MRSignal[]);
       setHistory((histR.data || []) as MRHistoryPosition[]);
-      setScorecard((scR.data || []) as MRScorecard[]);
-      setPromotion((proR.data || []) as MRPromotion[]);
-      setWeekly((wkR.data || []) as MRWeekly[]);
+      setScorecard(((scR as any).data || []) as MRScorecard[]);
+      setPromotion(((proR as any).data || []) as MRPromotion[]);
+      setWeekly(((wkR as any).data || []) as MRWeekly[]);
       setLastScan(scanR.data?.[0] as MRScanRun ?? null);
       setShadow((shR.data || []) as MRShadow[]);
       setSkips((skR.data || []) as MRSkip[]);
@@ -109,15 +123,18 @@ export function useIronGateMR(): IronGateMRState {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [tp, hasViews]);
 
   useEffect(() => {
     fetchAll();
 
     /* Real-time subscriptions */
+    const posTable = `${tp}positions`;
+    const sigTable = `${tp}signals`;
+
     const posCh = supabase
-      .channel('mr-positions-' + Date.now())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'iron_mr_positions' }, (payload) => {
+      .channel(`mr-positions-${tp}${Date.now()}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: posTable }, (payload) => {
         lastActivity.current = Date.now();
         if (payload.eventType === 'INSERT') {
           const row = payload.new as MRHistoryPosition;
@@ -135,8 +152,8 @@ export function useIronGateMR(): IronGateMRState {
       });
 
     const sigCh = supabase
-      .channel('mr-signals-' + Date.now())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'iron_mr_signals' }, (payload) => {
+      .channel(`mr-signals-${tp}${Date.now()}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: sigTable }, (payload) => {
         lastActivity.current = Date.now();
         if (payload.eventType === 'INSERT') {
           const row = payload.new as MRSignal;
@@ -145,7 +162,7 @@ export function useIronGateMR(): IronGateMRState {
           }
         }
         // Refetch signals
-        supabase.from('iron_mr_signals').select('*').eq('state', 'PENDING').then(({ data }) => {
+        supabase.from(sigTable).select('*').eq('state', 'PENDING').then(({ data }) => {
           if (data) setPendingSignals(data as MRSignal[]);
         });
       })
@@ -168,7 +185,7 @@ export function useIronGateMR(): IronGateMRState {
       clearInterval(pollInterval);
       clearInterval(idleInterval);
     };
-  }, [fetchAll, pushToast]);
+  }, [fetchAll, pushToast, tp]);
 
   return {
     open, pendingSignals, history, scorecard, promotion, weekly,
