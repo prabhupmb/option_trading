@@ -1,5 +1,5 @@
 import React from 'react';
-import { C } from './constants';
+import { C, BLACKOUT_TIMES } from './constants';
 import type { ScanWindowResult } from './useScanWindow';
 
 interface Props {
@@ -71,6 +71,7 @@ export const EmptyState: React.FC<Props> = ({ isMarketOpen, isWeekend, scan }) =
           Scan window:
         </span>
         {scan.scanTimes.map((t) => {
+          const isBlackout = BLACKOUT_TIMES.has(t);
           const status = scan.statusOf(t);
           const styles: Record<string, React.CSSProperties> = {
             past: {
@@ -90,16 +91,26 @@ export const EmptyState: React.FC<Props> = ({ isMarketOpen, isWeekend, scan }) =
               color: C.textMuted,
             },
           };
+          const blackoutStyle: React.CSSProperties = {
+            background: 'transparent',
+            border: `1px solid ${C.cardBorder}`,
+            color: C.textMuted,
+            opacity: 0.45,
+          };
           return (
             <span key={t} style={{
-              ...styles[status],
+              ...(isBlackout ? blackoutStyle : styles[status]),
               padding: '3px 8px',
               borderRadius: 6,
               fontSize: 10,
               fontWeight: 700,
               fontFamily: 'JetBrains Mono, monospace',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 4,
             }}>
               {t}
+              {isBlackout && <span style={{ fontSize: 8, fontWeight: 600, opacity: 0.8, textTransform: 'uppercase', letterSpacing: '0.04em' }}>blackout</span>}
             </span>
           );
         })}

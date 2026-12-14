@@ -223,6 +223,17 @@ export const PositionCard: React.FC<Props> = ({ pos, bars, tf, onTfChange, isFla
                   {pos.signal_type}
                 </span>
               )}
+              {pos.target_method && (
+                <span style={{
+                  fontSize: 9, fontWeight: 700, padding: '2px 7px', borderRadius: 4,
+                  letterSpacing: '0.04em',
+                  ...(pos.target_method === 'DAY-PCT'
+                    ? { background: 'rgba(34,197,94,0.12)', border: '1px solid rgba(34,197,94,0.35)', color: C.accentGreen }
+                    : { background: 'rgba(107,114,128,0.12)', border: `1px solid ${C.cardBorder}`, color: C.textSecondary }),
+                }}>
+                  {pos.target_method === 'DAY-PCT' ? 'DAY' : pos.target_method === 'FIB-1h-all' ? 'FIB 1h' : pos.target_method}
+                </span>
+              )}
               <LegacyRuleBadge pos={pos} />
             </div>
 
@@ -240,6 +251,18 @@ export const PositionCard: React.FC<Props> = ({ pos, bars, tf, onTfChange, isFla
 
             {/* Gate pills */}
             <GatePillRow pos={pos} />
+
+            {/* Stop & timing detail */}
+            {(pos.stop_risk_pct != null || pos.minutes_left_at_lock != null) && (
+              <div style={{ display: 'flex', gap: 10, marginTop: 4, fontSize: 10, color: C.textMuted }}>
+                {pos.stop_risk_pct != null && (
+                  <span>SL <span style={{ color: C.accentRed, fontWeight: 700, fontFamily: 'JetBrains Mono, monospace' }}>{pos.stop_risk_pct.toFixed(1)}%</span></span>
+                )}
+                {pos.minutes_left_at_lock != null && (
+                  <span><span style={{ color: C.textSecondary, fontWeight: 600, fontFamily: 'JetBrains Mono, monospace' }}>{pos.minutes_left_at_lock}m</span> to EOD at entry</span>
+                )}
+              </div>
+            )}
           </div>
         </div>
 

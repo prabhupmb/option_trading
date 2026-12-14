@@ -34,7 +34,8 @@ const DetailDrawer: React.FC<Props> = ({ symbol, accuracy: acc, fetchHistory, on
       .finally(() => setLoading(false));
   }, [symbol, fetchHistory]);
 
-  const pctStr = (v: number | null) => v != null ? `${(v * 100).toFixed(1)}%` : '\u2014';
+  // Values from the accuracy view are already 0–100 percentages — do NOT multiply by 100
+  const pctStr = (v: number | null) => v != null ? `${v.toFixed(1)}%` : '\u2014';
 
   return (
     <>

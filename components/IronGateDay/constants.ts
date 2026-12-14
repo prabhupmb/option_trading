@@ -20,15 +20,14 @@ export const C = {
   blue: '#3B82F6',
 } as const;
 
-// Scan times in CST (HH:MM 24h) — ET minus 1 hour
+// Scan times in CST (HH:MM 24h)
 export const SCAN_TIMES_ET: string[] = [
-  '08:35', '08:50', '09:05', '09:20', '09:35',
-  '10:05', '10:20', '10:35', '10:50',
-  '11:05', '11:20', '11:35', '11:50',
-  '12:05', '12:20', '12:35', '12:50',
-  '13:05', '13:20', '13:35', '13:50',
-  '14:05', '14:20', '14:35', '14:50',
+  '08:48', '08:55', '09:00', '09:15', '10:00',
+  '11:00', '12:00', '13:00', '14:00',
 ];
+
+// 10:00 CST = 11:00 ET — no entries taken during this window
+export const BLACKOUT_TIMES: Set<string> = new Set(['10:00']);
 
 export const MARKET_OPEN_HOUR_ET = 8;
 export const MARKET_OPEN_MIN_ET = 30;

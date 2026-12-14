@@ -41,6 +41,9 @@ export interface IronGateDayPosition {
   version: string;
   opened_at: string;
   last_checked_at: string | null;
+  target_method: string | null;
+  stop_risk_pct: number | null;
+  minutes_left_at_lock: number | null;
 }
 
 export interface IronGateDayHistory {
@@ -71,6 +74,9 @@ export interface IronGateDayHistory {
   version: string;
   opened_at: string;
   closed_at: string;
+  target_method: string | null;
+  stop_risk_pct: number | null;
+  minutes_left_at_lock: number | null;
 }
 
 export type SignalFilter = 'ALL' | 'STRONG_BUY' | 'BUY' | 'STRONG_SELL' | 'SELL';

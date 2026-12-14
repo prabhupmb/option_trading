@@ -215,6 +215,14 @@ const IronGateDayDashboard: React.FC<Props> = ({ onExecute }) => {
   const clock = useETClock();
   const scan = useScanWindow();
 
+  // Latest version from open positions, falling back to history
+  const latestVersion = useMemo(() => {
+    if (openPositions.length > 0) return openPositions[0].version || null;
+    if (todayHistory.length > 0) return todayHistory[0].version || null;
+    if (allHistory.length > 0) return allHistory[0].version || null;
+    return null;
+  }, [openPositions, todayHistory, allHistory]);
+
   // Counts for signal cards (always from full openPositions list)
   const counts = useMemo(() => ({
     strongBuy:  openPositions.filter(p => p.action === 'BUY'  && p.tier === 'A+').length,
@@ -249,7 +257,7 @@ const IronGateDayDashboard: React.FC<Props> = ({ onExecute }) => {
       <div style={{ maxWidth: 1600, margin: '0 auto', padding: '28px 32px', display: 'flex', flexDirection: 'column', gap: 20 }}>
 
         {/* Header */}
-        <HeaderCard clock={clock} connectionStatus={connected} onScan={handleManualScan} scanStatus={scanStatus} />
+        <HeaderCard clock={clock} connectionStatus={connected} onScan={handleManualScan} scanStatus={scanStatus} version={latestVersion} />
 
         {/* Signal count cards */}
         <SignalCountCards
@@ -386,7 +394,7 @@ const IronGateDayDashboard: React.FC<Props> = ({ onExecute }) => {
         {/* Footer */}
         <div style={{ textAlign: 'center', paddingTop: 16, borderTop: `1px solid ${C.cardBorder}` }}>
           <p style={{ margin: 0, fontSize: 10, color: C.textMuted, textTransform: 'uppercase', letterSpacing: '0.1em' }}>
-            Iron Gate Day Trade &bull; 5-Gate v5.8 &bull; Realtime via Supabase
+            Iron Gate Day Trade &bull; {latestVersion ? `6-Gate ${latestVersion}` : '6-Gate'} &bull; Realtime via Supabase
           </p>
         </div>
       </div>

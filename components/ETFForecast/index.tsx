@@ -5,7 +5,7 @@ import { useETFForecast } from './useETFForecast';
 import InfoTip from './InfoTip';
 import ForecastCard from './ForecastCard';
 import DetailDrawer from './DetailDrawer';
-import type { EtfAccuracy } from './types';
+import type { ModelAccuracy } from './useETFForecast';
 
 /* ─── Keyframe styles ─── */
 const STYLES = `
@@ -196,20 +196,33 @@ const HeaderBlock: React.FC<{
 };
 
 /* ─── Summary Tiles (with Model Accuracy tooltip) ─── */
-const SummaryTiles: React.FC<{ bullish: number; bearish: number; neutral: number; accuracyAll: EtfAccuracy | null }> = ({ bullish, bearish, neutral, accuracyAll }) => {
+const SummaryTiles: React.FC<{ bullish: number; bearish: number; neutral: number; modelAccuracy: ModelAccuracy }> = ({ bullish, bearish, neutral, modelAccuracy }) => {
+  const { graded, hits, accuracyPct, smallSample } = modelAccuracy;
+  // Sanity guard: if pct is outside 0–100, treat as invalid
+  const pctValid = accuracyPct != null && accuracyPct >= 0 && accuracyPct <= 100;
+  if (accuracyPct != null && !pctValid) {
+    console.error(`[ETF Forecast] Model accuracy outside 0-100: ${accuracyPct}`);
+  }
+
+  const accValue = graded === 0 ? '\u2014' : pctValid ? `${accuracyPct!.toFixed(1)}%` : '\u2014';
+  const accColor = (graded === 0 || !pctValid || smallSample) ? C.textMuted : C.blue;
+  let accSub = 'builds after first graded day';
+  if (graded > 0) {
+    accSub = `last ${graded} \u00B7 ${hits}/${graded}`;
+    if (smallSample) accSub += ' \u00B7 small sample';
+  }
+
   const tiles: { label: string; value: string; color: string; bg: string; border: string; sub?: string; tip?: string }[] = [
     { label: 'Bullish', value: String(bullish), color: C.accentGreen, bg: 'rgba(34,197,94,0.1)', border: 'rgba(34,197,94,0.5)' },
     { label: 'Bearish', value: String(bearish), color: C.accentRed, bg: 'rgba(239,68,68,0.1)', border: 'rgba(239,68,68,0.5)' },
     { label: 'Neutral', value: String(neutral), color: C.neutral, bg: 'rgba(107,114,128,0.08)', border: C.cardBorder },
     {
       label: 'Model Accuracy',
-      value: accuracyAll?.dir_hit_rate_20 != null ? `${(accuracyAll.dir_hit_rate_20 * 100).toFixed(0)}%` : '\u2014',
-      color: C.blue,
+      value: accValue,
+      color: accColor,
       bg: 'rgba(59,130,246,0.08)',
       border: 'rgba(59,130,246,0.35)',
-      sub: accuracyAll?.dir_hit_rate_20 != null
-        ? `last 20 \u00B7 ${accuracyAll.dir_hits_20}/${accuracyAll.dir_n_20}`
-        : 'builds after first graded day',
+      sub: accSub,
       tip: "How often this screen's real forecasts were right over the last 20 graded days. Fills in after the first forecast is graded.",
     },
   ];
@@ -337,7 +350,7 @@ const WarningsBanner: React.FC<{ warnings: string[]; onDismiss: () => void }> = 
 const ETFForecastDashboard: React.FC = () => {
   const clock = useNYClock();
   const {
-    forecasts, accuracy, accuracyAll, loading, error,
+    forecasts, accuracy, modelAccuracy, loading, error,
     refetch, runNow, runStatus, runWarnings, setRunWarnings, fetchHistory,
   } = useETFForecast(clock.isMarketOpen);
 
@@ -364,7 +377,7 @@ const ETFForecastDashboard: React.FC = () => {
         <GuidePanel />
 
         {/* Summary tiles */}
-        <SummaryTiles bullish={bullishCount} bearish={bearishCount} neutral={neutralCount} accuracyAll={accuracyAll} />
+        <SummaryTiles bullish={bullishCount} bearish={bearishCount} neutral={neutralCount} modelAccuracy={modelAccuracy} />
 
         {/* Error */}
         {error && <ErrorBanner error={error} onRetry={refetch} />}

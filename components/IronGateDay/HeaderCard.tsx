@@ -9,9 +9,11 @@ interface Props {
   connectionStatus: ConnectionStatus;
   onScan?: () => void;
   scanStatus?: 'idle' | 'scanning' | 'ok' | 'err';
+  version?: string | null;
 }
 
-export const HeaderCard: React.FC<Props> = ({ clock, connectionStatus, onScan, scanStatus = 'idle' }) => {
+export const HeaderCard: React.FC<Props> = ({ clock, connectionStatus, onScan, scanStatus = 'idle', version }) => {
+  const versionLabel = version ? `6-Gate ${version}` : '6-Gate';
   const marketPillBg = clock.isMarketOpen ? 'rgba(34,197,94,0.12)' : 'rgba(239,68,68,0.12)';
   const marketPillBorder = clock.isMarketOpen ? 'rgba(34,197,94,0.4)' : 'rgba(239,68,68,0.4)';
   const marketPillText = clock.isMarketOpen ? C.accentGreen : C.accentRed;
@@ -82,7 +84,7 @@ export const HeaderCard: React.FC<Props> = ({ clock, connectionStatus, onScan, s
               </span>
             </div>
             <p style={{ margin: 0, fontSize: 13, color: C.textSecondary, fontFamily: 'Inter, sans-serif' }}>
-              Intraday scalp tracking &bull; 5-Gate v5.8
+              Intraday scalp tracking &bull; {versionLabel}
             </p>
           </div>
         </div>

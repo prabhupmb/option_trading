@@ -81,6 +81,17 @@ export const HistoryCard: React.FC<Props> = ({ entry }) => {
               <TierBadge tier={entry.tier} />
               <ResultBadge result={entry.result} />
               <ExitReasonBadge reason={entry.exit_reason} />
+              {entry.target_method && (
+                <span style={{
+                  fontSize: 9, fontWeight: 700, padding: '2px 7px', borderRadius: 4,
+                  letterSpacing: '0.04em',
+                  ...(entry.target_method === 'DAY-PCT'
+                    ? { background: 'rgba(34,197,94,0.12)', border: '1px solid rgba(34,197,94,0.35)', color: C.accentGreen }
+                    : { background: 'rgba(107,114,128,0.12)', border: `1px solid ${C.cardBorder}`, color: C.textSecondary }),
+                }}>
+                  {entry.target_method === 'DAY-PCT' ? 'DAY' : entry.target_method === 'FIB-1h-all' ? 'FIB 1h' : entry.target_method}
+                </span>
+              )}
             </div>
 
             {/* Entry → Exit price */}
@@ -109,6 +120,18 @@ export const HistoryCard: React.FC<Props> = ({ entry }) => {
           <StatCell label="Final %" value={`${(entry.final_progress || 0).toFixed(0)}%`} valueColor={isWin ? C.accentGreen : isLoss ? C.accentRed : C.textSecondary} />
           <StatCell label="Checks" value={entry.check_count || 0} />
         </div>
+
+        {/* Stop & timing detail */}
+        {(entry.stop_risk_pct != null || entry.minutes_left_at_lock != null) && (
+          <div style={{ display: 'flex', gap: 10, fontSize: 10, color: C.textMuted }}>
+            {entry.stop_risk_pct != null && (
+              <span>SL <span style={{ color: C.accentRed, fontWeight: 700, fontFamily: 'JetBrains Mono, monospace' }}>{entry.stop_risk_pct.toFixed(1)}%</span></span>
+            )}
+            {entry.minutes_left_at_lock != null && (
+              <span><span style={{ color: C.textSecondary, fontWeight: 600, fontFamily: 'JetBrains Mono, monospace' }}>{entry.minutes_left_at_lock}m</span> to EOD at entry</span>
+            )}
+          </div>
+        )}
 
         {/* ─── Footer: timestamps ─── */}
         <div style={{

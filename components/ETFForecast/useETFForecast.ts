@@ -2,6 +2,13 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '../../services/supabase';
 import type { EtfForecastLive, EtfAccuracy, EtfForecastHistory, Factor } from './types';
 
+export interface ModelAccuracy {
+  graded: number;
+  hits: number;
+  accuracyPct: number | null; // 0–100, null when graded === 0
+  smallSample: boolean;       // true when graded < 10
+}
+
 const N8N_BASE_URL = (import.meta.env.VITE_N8N_BASE_URL as string | undefined) ?? '';
 
 function coerceFactor(f: any): Factor {
@@ -108,6 +115,7 @@ function coerceHistory(row: any): EtfForecastHistory {
 export function useETFForecast(isMarketOpen: boolean) {
   const [forecasts, setForecasts] = useState<EtfForecastLive[]>([]);
   const [accuracy, setAccuracy] = useState<EtfAccuracy[]>([]);
+  const [modelAccuracy, setModelAccuracy] = useState<ModelAccuracy>({ graded: 0, hits: 0, accuracyPct: null, smallSample: true });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [runStatus, setRunStatus] = useState<'idle' | 'running' | 'ok' | 'err'>('idle');
@@ -116,15 +124,28 @@ export function useETFForecast(isMarketOpen: boolean) {
 
   const fetchData = useCallback(async () => {
     try {
-      const [fRes, aRes] = await Promise.all([
+      const [fRes, aRes, gRes] = await Promise.all([
         supabase.from('v_etf_forecast_live').select('*').order('sort_order'),
         supabase.from('v_etf_forecast_accuracy').select('*'),
+        supabase.from('etf_forecasts')
+          .select('result')
+          .eq('status', 'GRADED')
+          .order('target_date', { ascending: false })
+          .order('graded_at', { ascending: false })
+          .limit(20),
       ]);
       if (!mounted.current) return;
       if (fRes.error) throw fRes.error;
       if (aRes.error) throw aRes.error;
       setForecasts((fRes.data ?? []).map(coerceForecast));
       setAccuracy((aRes.data ?? []).map(coerceAccuracy));
+
+      // Compute model accuracy from graded rows
+      const graded = gRes.data?.length ?? 0;
+      const hits = (gRes.data ?? []).filter((r: any) => r.result === 'HIT').length;
+      const pct = graded > 0 ? (hits / graded) * 100 : null;
+      setModelAccuracy({ graded, hits, accuracyPct: pct, smallSample: graded < 10 });
+
       setError(null);
     } catch (e: any) {
       if (mounted.current) setError(e.message || 'Failed to fetch data');
@@ -197,7 +218,7 @@ export function useETFForecast(isMarketOpen: boolean) {
   const accuracyAll = accuracy.find(a => a.symbol === 'ALL') ?? null;
 
   return {
-    forecasts, accuracy, accuracyAll, loading, error,
+    forecasts, accuracy, accuracyAll, modelAccuracy, loading, error,
     refetch: fetchData, runNow, runStatus, runWarnings, setRunWarnings, fetchHistory,
   };
 }
