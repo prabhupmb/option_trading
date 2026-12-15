@@ -10,6 +10,13 @@ interface Props {
 export const ShadowTable: React.FC<Props> = ({ shadow, loading }) => {
   if (loading) return <div style={{ textAlign: 'center', padding: 40, color: C.textMuted }}>Loading shadow data...</div>;
 
+  if (!shadow) return (
+    <div style={{ textAlign: 'center', padding: 60, color: C.textMuted }}>
+      <div style={{ fontSize: 32, marginBottom: 12 }}>&#128065;</div>
+      <div style={{ fontSize: 13, fontWeight: 600 }}>No shadow positions</div>
+    </div>
+  );
+
   const open = shadow.filter(s => !s.closed_at);
   const closed = shadow.filter(s => !!s.closed_at);
 

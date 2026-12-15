@@ -95,28 +95,32 @@ export function useIronGateMR(config: MRTableConfig = DEFAULT_CONFIG): IronGateM
         ? supabase.from(`v_${tp}open`).select('*')
         : supabase.from(`${tp}positions`).select('*').eq('status', 'OPEN').order('entry_at', { ascending: false });
 
+      // Safe wrapper: if a table doesn't exist, return empty data instead of crashing
+      const safe = <T,>(p: PromiseLike<{ data: T | null; error: any }>): Promise<{ data: T | null; error: any }> =>
+        Promise.resolve(p).catch(() => ({ data: null, error: null }));
+
       const [openR, sigR, histR, scR, proR, wkR, scanR, shR, skR] = await Promise.all([
         openQ,
-        supabase.from(`${tp}signals`).select('*').eq('state', 'PENDING'),
-        supabase.from(`${tp}positions`).select('*').in('status', ['WIN', 'LOSS', 'MANUAL_CLOSE']).order('closed_at', { ascending: false }).limit(200),
-        hasViews ? supabase.from(`v_${tp}scorecard`).select('*') : Promise.resolve({ data: [], error: null }),
-        hasViews ? supabase.from(`v_${tp}promotion`).select('*') : Promise.resolve({ data: [], error: null }),
-        hasViews ? supabase.from(`v_${tp}weekly`).select('*').order('week', { ascending: false }).limit(20) : Promise.resolve({ data: [], error: null }),
-        supabase.from(`${tp}scan_runs`).select('*').order('ran_at', { ascending: false }).limit(1),
-        supabase.from(`${tp}shadow`).select('*'),
-        supabase.from(`${tp}skips`).select('*').order('created_at', { ascending: false }).limit(100),
+        safe(supabase.from(`${tp}signals`).select('*').eq('state', 'PENDING')),
+        safe(supabase.from(`${tp}positions`).select('*').in('status', ['WIN', 'LOSS', 'MANUAL_CLOSE']).order('closed_at', { ascending: false }).limit(200)),
+        hasViews ? safe(supabase.from(`v_${tp}scorecard`).select('*')) : Promise.resolve({ data: [], error: null }),
+        hasViews ? safe(supabase.from(`v_${tp}promotion`).select('*')) : Promise.resolve({ data: [], error: null }),
+        hasViews ? safe(supabase.from(`v_${tp}weekly`).select('*').order('week', { ascending: false }).limit(20)) : Promise.resolve({ data: [], error: null }),
+        safe(supabase.from(`${tp}scan_runs`).select('*').order('ran_at', { ascending: false }).limit(1)),
+        safe(supabase.from(`${tp}shadow`).select('*')),
+        safe(supabase.from(`${tp}skips`).select('*').order('created_at', { ascending: false }).limit(100)),
       ]);
 
       if (openR.error) throw openR.error;
       setOpen((openR.data || []) as MROpenPosition[]);
-      setPendingSignals((sigR.data || []) as MRSignal[]);
-      setHistory((histR.data || []) as MRHistoryPosition[]);
+      setPendingSignals(((sigR as any).data || []) as MRSignal[]);
+      setHistory(((histR as any).data || []) as MRHistoryPosition[]);
       setScorecard(((scR as any).data || []) as MRScorecard[]);
       setPromotion(((proR as any).data || []) as MRPromotion[]);
       setWeekly(((wkR as any).data || []) as MRWeekly[]);
-      setLastScan(scanR.data?.[0] as MRScanRun ?? null);
-      setShadow((shR.data || []) as MRShadow[]);
-      setSkips((skR.data || []) as MRSkip[]);
+      setLastScan((scanR as any).data?.[0] as MRScanRun ?? null);
+      setShadow(((shR as any).data || []) as MRShadow[]);
+      setSkips(((skR as any).data || []) as MRSkip[]);
       setError(null);
     } catch (e: any) {
       setError(e?.message || 'Failed to load MR data');
