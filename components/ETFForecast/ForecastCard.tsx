@@ -6,6 +6,7 @@ import type { EtfForecastLive, Factor } from './types';
 interface Props {
   forecast: EtfForecastLive;
   onOpenHistory: () => void;
+  tag?: string;
 }
 
 /* ─── Bias / strength colors ─── */
@@ -476,7 +477,7 @@ const PivotRow: React.FC<{ f: EtfForecastLive; refPrice: number }> = ({ f, refPr
 };
 
 /* ─── Main Forecast Card ─── */
-const ForecastCard: React.FC<Props> = ({ forecast: f, onOpenHistory }) => {
+const ForecastCard: React.FC<Props> = ({ forecast: f, onOpenHistory, tag }) => {
   const [whyOpen, setWhyOpen] = useState(false);
   const bc = biasColors[f.bias] ?? biasColors.NEUTRAL;
 
@@ -511,6 +512,13 @@ const ForecastCard: React.FC<Props> = ({ forecast: f, onOpenHistory }) => {
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <span style={{ fontSize: 18, fontWeight: 900, fontFamily: 'JetBrains Mono, monospace', color: C.textPrimary }}>{f.symbol}</span>
+            {tag && (
+              <span style={{
+                fontSize: 9, fontWeight: 800, padding: '2px 7px', borderRadius: 4,
+                background: 'rgba(168,85,247,0.12)', border: '1px solid rgba(168,85,247,0.4)',
+                color: '#C084FC', textTransform: 'uppercase', letterSpacing: '0.06em',
+              }}>{tag}</span>
+            )}
             {f.name && <span style={{ fontSize: 12, color: C.textMuted, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 200 }}>{f.name}</span>}
           </div>
         </div>

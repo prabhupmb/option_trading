@@ -2,10 +2,12 @@ import React, { useState } from 'react';
 import { C, fmtDate } from './constants';
 import { useNYClock } from './useNYClock';
 import { useETFForecast } from './useETFForecast';
+import { supabase } from '../../services/supabase';
 import InfoTip from './InfoTip';
 import ForecastCard from './ForecastCard';
 import DetailDrawer from './DetailDrawer';
 import type { ModelAccuracy } from './useETFForecast';
+import type { EtfForecastLive } from './types';
 
 /* ─── Keyframe styles ─── */
 const STYLES = `
@@ -346,6 +348,228 @@ const WarningsBanner: React.FC<{ warnings: string[]; onDismiss: () => void }> = 
   </div>
 );
 
+/* ─── Stock Forecast Search ─── */
+const N8N_BASE = (import.meta.env.VITE_N8N_BASE_URL as string) || '';
+
+interface StockSearchResult {
+  forecast: EtfForecastLive;
+  cached: boolean;
+  session_in_progress: boolean;
+  live_accuracy: { n_graded: number; hits: number; live_hit_rate_pct: number; range_hit_rate_pct: number } | null;
+  calibrated: boolean;
+  calib_samples: number | null;
+}
+
+function toEtfForecastLive(f: any): EtfForecastLive {
+  return {
+    id: 0, symbol: f.symbol, name: null, sort_order: 0,
+    base_date: f.base_date, target_date: f.target_date,
+    model_version: f.model_version ?? '', bias: f.bias,
+    score: Number(f.score), strength: f.strength,
+    confidence_pct: f.confidence_pct != null ? Number(f.confidence_pct) : null,
+    calibrated: !!f.calibrated,
+    calib_samples: f.calib_samples != null ? Number(f.calib_samples) : null,
+    low_edge: !!f.low_edge,
+    base_close: Number(f.base_close),
+    predicted_close: f.predicted_close != null ? Number(f.predicted_close) : null,
+    expected_high: f.expected_high != null ? Number(f.expected_high) : null,
+    expected_low: f.expected_low != null ? Number(f.expected_low) : null,
+    extended_high: f.extended_high != null ? Number(f.extended_high) : null,
+    extended_low: f.extended_low != null ? Number(f.extended_low) : null,
+    pivot: f.pivot != null ? Number(f.pivot) : null,
+    r1: f.r1 != null ? Number(f.r1) : null,
+    r2: f.r2 != null ? Number(f.r2) : null,
+    s1: f.s1 != null ? Number(f.s1) : null,
+    s2: f.s2 != null ? Number(f.s2) : null,
+    invalidation: f.invalidation != null ? Number(f.invalidation) : null,
+    atr14: f.atr14 != null ? Number(f.atr14) : null,
+    rsi14: f.rsi14 != null ? Number(f.rsi14) : null,
+    factors: Array.isArray(f.factors) ? f.factors.map((x: any) => ({
+      key: x.key, label: x.label ?? '', signal: Number(x.signal),
+      weight: Number(x.weight), contrib: Number(x.contrib),
+      note: x.note ?? '', value: x.value ?? {},
+    })) : [],
+    summary: f.summary ?? null,
+    status: f.status ?? 'PENDING',
+    actual_close: f.actual_close != null ? Number(f.actual_close) : null,
+    actual_high: null, actual_low: null,
+    actual_return_pct: f.actual_return_pct != null ? Number(f.actual_return_pct) : null,
+    result: f.result ?? null,
+    close_in_range: null,
+    live_price: null, live_bar_time_et: null, live_change_pct: null,
+    live_range_pos_pct: null, live_status: 'NOT_STARTED', live_invalidated: false,
+    updated_at: f.created_at ?? '',
+  };
+}
+
+const StockForecastSearch: React.FC = () => {
+  const [input, setInput] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<StockSearchResult | null>(null);
+  const [recent, setRecent] = useState<string[]>([]);
+
+  const search = async (symbol?: string) => {
+    const sym = (symbol ?? input).trim().toUpperCase();
+    if (!sym || loading) return;
+    setError(null);
+    setLoading(true);
+    setResult(null);
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 30_000);
+      const res = await fetch(`${N8N_BASE}/webhook/stock-forecast`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ symbol: sym, user_id: user?.id ?? '' }),
+        signal: controller.signal,
+      });
+      clearTimeout(timeout);
+      const body = await res.json();
+      if (!body.ok) {
+        setError(body.error?.message ?? 'Unknown error');
+        return;
+      }
+      const f = body.forecast;
+      setResult({
+        forecast: toEtfForecastLive(f),
+        cached: !!body.cached,
+        session_in_progress: !!body.session_in_progress,
+        live_accuracy: body.live_accuracy ?? null,
+        calibrated: !!f.calibrated,
+        calib_samples: f.calib_samples != null ? Number(f.calib_samples) : null,
+      });
+      setRecent(prev => [sym, ...prev.filter(t => t !== sym)].slice(0, 5));
+      setInput('');
+    } catch (e: any) {
+      setError(e.name === 'AbortError' ? 'Request timed out (30s). Try again.' : (e.message || 'Network error'));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div>
+      <div style={{
+        background: C.cardBg, border: `1px solid ${C.cardBorder}`, borderRadius: 12,
+        padding: '16px 20px',
+      }}>
+        <div style={{ fontSize: 12, fontWeight: 700, color: C.textSecondary, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 10 }}>
+          Forecast any stock
+        </div>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <input
+            value={input}
+            onChange={e => setInput(e.target.value)}
+            onKeyDown={e => { if (e.key === 'Enter') search(); }}
+            placeholder="AAPL, TSLA, NVDA..."
+            disabled={loading}
+            style={{
+              flex: 1, padding: '10px 14px', borderRadius: 8,
+              background: C.innerRowBg, border: `1px solid ${C.cardBorder}`,
+              color: C.textPrimary, fontSize: 14, fontFamily: 'JetBrains Mono, monospace',
+              outline: 'none',
+            }}
+          />
+          <button
+            onClick={() => search()}
+            disabled={loading || !input.trim()}
+            style={{
+              padding: '10px 20px', borderRadius: 8, fontSize: 11, fontWeight: 800,
+              textTransform: 'uppercase', letterSpacing: '0.06em',
+              cursor: loading || !input.trim() ? 'not-allowed' : 'pointer',
+              background: 'rgba(59,130,246,0.12)', border: '1px solid rgba(59,130,246,0.4)',
+              color: C.blue, opacity: loading || !input.trim() ? 0.5 : 1,
+              transition: 'opacity 0.15s',
+            }}
+          >
+            Forecast
+          </button>
+        </div>
+
+        {/* Error */}
+        {error && (
+          <div style={{ marginTop: 8, fontSize: 12, color: 'rgba(239,68,68,0.8)' }}>
+            {error}
+          </div>
+        )}
+
+        {/* Recent chips */}
+        {recent.length > 0 && (
+          <div style={{ display: 'flex', gap: 6, marginTop: 10, flexWrap: 'wrap' }}>
+            {recent.map(sym => (
+              <button
+                key={sym}
+                onClick={() => search(sym)}
+                disabled={loading}
+                style={{
+                  padding: '4px 10px', borderRadius: 20, fontSize: 10, fontWeight: 700,
+                  fontFamily: 'JetBrains Mono, monospace',
+                  background: C.innerRowBg, border: `1px solid ${C.cardBorder}`,
+                  color: C.textSecondary, cursor: loading ? 'not-allowed' : 'pointer',
+                  transition: 'border-color 0.15s',
+                }}
+              >
+                {sym}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Loading state */}
+      {loading && (
+        <div style={{ textAlign: 'center', padding: 40, color: C.textMuted }}>
+          <div style={{ fontSize: 24, display: 'inline-block', animation: 'etf-spin 1s linear infinite', marginBottom: 8 }}>{'\u21BB'}</div>
+          <div style={{ fontSize: 13, fontWeight: 600 }}>Building forecast{'\u2026'}</div>
+          <div style={{ fontSize: 10, marginTop: 4 }}>First search can take up to 10 seconds</div>
+        </div>
+      )}
+
+      {/* Result card */}
+      {result && (
+        <div style={{ marginTop: 16 }}>
+          {/* Header line */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 13, fontWeight: 700, color: C.textSecondary }}>
+              {result.session_in_progress
+                ? `Today's forecast (made at ${fmtDate(result.forecast.base_date)} close)`
+                : `Forecast for ${fmtDate(result.forecast.target_date)}`}
+            </span>
+            {result.cached && (
+              <span style={{ fontSize: 9, color: C.textMuted, fontStyle: 'italic' }}>cached</span>
+            )}
+          </div>
+
+          <div style={{ maxWidth: 620 }}>
+            <ForecastCard forecast={result.forecast} onOpenHistory={() => {}} tag="STOCK" />
+          </div>
+
+          {/* Calibration note */}
+          {!result.calibrated && (
+            <div style={{ marginTop: 8, fontSize: 11, color: C.textMuted, fontStyle: 'italic' }}>
+              Based on {result.calib_samples ?? '?'} similar past setups {'\u2014'} estimate only.
+            </div>
+          )}
+
+          {/* Live accuracy */}
+          {result.live_accuracy && result.live_accuracy.n_graded > 0 && (
+            <div style={{ marginTop: 6, fontSize: 11, color: C.textSecondary }}>
+              Live track record: {result.live_accuracy.hits}/{result.live_accuracy.n_graded} ({result.live_accuracy.live_hit_rate_pct}%)
+            </div>
+          )}
+
+          {/* Disclaimer */}
+          <div style={{ marginTop: 12, fontSize: 10, color: C.textMuted, letterSpacing: '0.06em' }}>
+            Forecasts are statistics, not advice.
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
 /* ─── Main Component ─── */
 const ETFForecastDashboard: React.FC = () => {
   const clock = useNYClock();
@@ -375,6 +599,9 @@ const ETFForecastDashboard: React.FC = () => {
 
         {/* §7  How to read this screen */}
         <GuidePanel />
+
+        {/* Stock forecast search */}
+        <StockForecastSearch />
 
         {/* Summary tiles */}
         <SummaryTiles bullish={bullishCount} bearish={bearishCount} neutral={neutralCount} modelAccuracy={modelAccuracy} />
