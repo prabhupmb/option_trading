@@ -219,7 +219,7 @@ const Navigation: React.FC<NavigationProps> = ({ activeView, onNavigate, user, o
           className="w-full flex items-center gap-3 px-4 py-2 rounded-lg text-[10px] font-bold uppercase tracking-widest text-slate-600 hover:text-amber-400 transition-colors"
         >
           <span>☕</span>
-          Support TradingKarna
+          Donate TradingKarna
         </a>
       </div>
 

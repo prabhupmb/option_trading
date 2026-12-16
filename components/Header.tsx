@@ -105,10 +105,10 @@ const Header: React.FC<HeaderProps> = ({ lastUpdated, onRefresh, loading, user, 
             target="_blank"
             rel="noopener noreferrer"
             className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-slate-400 hover:text-amber-400 hover:bg-amber-400/10 transition-colors text-xs font-medium"
-            title="Support TradingKarna"
+            title="Donate TradingKarna"
           >
             <span>☕</span>
-            <span className="hidden sm:inline">Support</span>
+            <span className="hidden sm:inline">Donate</span>
           </a>
 
           {/* Messages */}

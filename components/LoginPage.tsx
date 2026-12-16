@@ -384,7 +384,7 @@ const LoginPage: React.FC<LoginPageProps> = ({ onGoogleLogin, onShowRegister, lo
                         className="text-slate-500 hover:text-amber-400 text-[11px] transition-colors inline-flex items-center gap-1.5"
                     >
                         <span>☕</span>
-                        <span>Support TradingKarna</span>
+                        <span>Donate TradingKarna</span>
                     </a>
                 </div>
             </div>
