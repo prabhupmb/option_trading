@@ -6,7 +6,6 @@ import {
     sendSignal as sendSignalService,
     setSignalResponse as setSignalResponseService,
     toggleReaction as toggleReactionService,
-    fetchMembers as fetchMembersService,
     fetchTodaySignals as fetchTodaySignalsService,
     subscribeToMessages,
     subscribeToReactions,
@@ -56,9 +55,18 @@ interface Member {
     id: string;
     name: string;
     initials: string;
-    winRate: number;
     online: boolean;
     color: string;
+    role?: string;
+    message_count?: number;
+    last_message_at?: string | null;
+}
+
+interface GroupStats {
+    total_members: number;
+    online: number;
+    participants: number;
+    messages: number;
 }
 
 interface TodaySignal {
@@ -105,6 +113,19 @@ const renderMessageText = (text: string) => {
     );
 };
 
+// ─── RELATIVE TIME HELPER ─────────────────────────────────────
+function relativeTime(iso: string | null | undefined): string {
+    if (!iso) return '';
+    const diff = Date.now() - new Date(iso).getTime();
+    if (diff < 0) return 'just now';
+    const mins = Math.floor(diff / 60_000);
+    if (mins < 1) return 'just now';
+    if (mins < 60) return `${mins}m ago`;
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) return `${hrs}h ago`;
+    return `${Math.floor(hrs / 24)}d ago`;
+}
+
 // ─── DATE DIVIDER HELPER ──────────────────────────────────────
 function getDateLabel(isoOrTime: string): string {
     // The timestamp field might be "HH:MM AM" or ISO string
@@ -127,7 +148,9 @@ const GroupChat: React.FC = () => {
     const [groupId, setGroupId] = useState<string | null>(null);
     const [messages, setMessages] = useState<ChatMessage[]>([]);
     const [members, setMembers] = useState<Member[]>([]);
+    const [groupStats, setGroupStats] = useState<GroupStats>({ total_members: 0, online: 0, participants: 0, messages: 0 });
     const [todaySignals, setTodaySignals] = useState<TodaySignal[]>([]);
+    const [chatCleared, setChatCleared] = useState(false);
     const [loading, setLoading] = useState(true);
     const [inputText, setInputText] = useState('');
     const [showMentions, setShowMentions] = useState(false);
@@ -207,6 +230,76 @@ const GroupChat: React.FC = () => {
         }
     }, []);
 
+    // Fetch members via RPC
+    const fetchGroupMembers = useCallback(async (gid: string) => {
+        try {
+            const { data, error } = await supabase.rpc('get_group_members', { p_group_id: gid });
+            if (error) throw error;
+            const rows = (data || []).map((r: any) => ({
+                id: r.user_id,
+                name: r.name || 'Unknown',
+                initials: r.initials || getInitials(r.name || 'U'),
+                online: r.is_online ?? false,
+                color: getUserColor(r.user_id),
+                role: r.role,
+                message_count: r.message_count ?? 0,
+                last_message_at: r.last_message_at,
+            }));
+            setMembers(rows);
+        } catch (e) {
+            console.error('fetchGroupMembers error:', e);
+        }
+    }, []);
+
+    // Fetch group stats via RPC
+    const fetchGroupStats = useCallback(async (gid: string) => {
+        try {
+            const { data, error } = await supabase.rpc('get_group_stats', { p_group_id: gid });
+            if (error) throw error;
+            if (data) {
+                // RPC may return a single object or array with one row
+                const s = Array.isArray(data) ? data[0] : data;
+                setGroupStats({
+                    total_members: s.total_members ?? 0,
+                    online: s.online ?? 0,
+                    participants: s.participants ?? 0,
+                    messages: s.messages ?? 0,
+                });
+            }
+        } catch (e) {
+            console.error('fetchGroupStats error:', e);
+        }
+    }, []);
+
+    // Re-fetch members + stats (used on new sender, polling, focus)
+    const refreshMembersAndStats = useCallback(() => {
+        const gid = groupIdRef.current;
+        if (!gid) return;
+        fetchGroupMembers(gid);
+        fetchGroupStats(gid);
+    }, [fetchGroupMembers, fetchGroupStats]);
+
+    // Re-fetch everything (messages + members + stats + signals) — for window focus
+    const refetchAll = useCallback(async () => {
+        const gid = groupIdRef.current;
+        if (!gid) return;
+        try {
+            const msgs = await fetchMessagesService(gid);
+            setMessages(msgs);
+            setChatCleared(msgs.length === 0);
+        } catch (e) {
+            console.error('refetchAll messages error:', e);
+        }
+        fetchGroupMembers(gid);
+        fetchGroupStats(gid);
+        try {
+            const sigs = await fetchTodaySignalsService(gid);
+            setTodaySignals(sigs);
+        } catch (e) {
+            console.error('refetchAll signals error:', e);
+        }
+    }, [fetchGroupMembers, fetchGroupStats]);
+
     // Initial load + realtime subscriptions
     useEffect(() => {
         if (!dbUserId) return;
@@ -233,15 +326,16 @@ const GroupChat: React.FC = () => {
                 groupIdRef.current = gid;
                 setActiveGroupId(gid);
 
-                // Parallel initial data fetch
-                const [msgs, mems, sigs] = await Promise.all([
+                // Parallel initial data fetch (members via RPC)
+                const [msgs, , , sigs] = await Promise.all([
                     fetchMessagesService(gid),
-                    fetchMembersService(gid),
+                    fetchGroupMembers(gid),
+                    fetchGroupStats(gid),
                     fetchTodaySignalsService(gid),
                 ]);
 
                 setMessages(msgs);
-                setMembers(mems);
+                setChatCleared(msgs.length === 0);
                 setTodaySignals(sigs);
                 setLoading(false);
 
@@ -250,27 +344,70 @@ const GroupChat: React.FC = () => {
                     setOnlineUserIds(new Set(ids));
                 });
 
+                // Track known sender IDs to detect new participants
+                const knownSenderIds = new Set<string>();
+                msgs.forEach((m: ChatMessage) => knownSenderIds.add(m.senderId));
+
                 // subscribeToMessages: hands back a fully-enriched ChatMessage
                 const unsubMessages = subscribeToMessages(gid, (newMsg: ChatMessage) => {
+                    setChatCleared(false);
                     setMessages(prev => {
-                        // Replace optimistic temp message from same sender with same text
                         const withoutTemp = prev.filter(m =>
                             !(m.id.startsWith('temp_') && m.senderId === newMsg.senderId && m.text === newMsg.text)
                         );
-                        // Dedup by id
                         if (withoutTemp.find(m => m.id === newMsg.id)) return withoutTemp;
-                        // Play sound only for messages from others
                         if (newMsg.senderId !== dbUserId && !muted) playSound('CHAT');
                         return [...withoutTemp, newMsg];
                     });
+                    // If sender is new, re-fetch members + stats
+                    if (!knownSenderIds.has(newMsg.senderId)) {
+                        knownSenderIds.add(newMsg.senderId);
+                        fetchGroupMembers(gid);
+                        fetchGroupStats(gid);
+                    }
                 });
 
-                // subscribeToReactions / subscribeToSignalResponses only fire "something changed"
-                // so we re-fetch affected messages from DB
+                // Subscribe to DELETE on group_messages (daily reset)
+                const deleteChannel = supabase
+                    .channel(`gm_delete_${gid}`)
+                    .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'group_messages', filter: `group_id=eq.${gid}` }, (payload) => {
+                        const oldId = (payload.old as any)?.id;
+                        if (oldId) {
+                            setMessages(prev => {
+                                const next = prev.filter(m => m.id !== oldId);
+                                if (next.length === 0) setChatCleared(true);
+                                return next;
+                            });
+                        } else {
+                            // Bulk delete (no old row) — clear everything
+                            setMessages([]);
+                            setTodaySignals([]);
+                            setChatCleared(true);
+                        }
+                        fetchGroupMembers(gid);
+                        fetchGroupStats(gid);
+                    })
+                    .subscribe();
+
                 const unsubReactions = subscribeToReactions(gid, () => refetchMessages());
                 const unsubResponses = subscribeToSignalResponses(gid, () => refetchMessages());
 
-                unsubs = [unsubPresence, unsubMessages, unsubReactions, unsubResponses];
+                // Poll members + stats every 60s for online status
+                const pollInterval = setInterval(() => {
+                    fetchGroupMembers(gid);
+                    fetchGroupStats(gid);
+                }, 60_000);
+
+                // Re-fetch on window focus (catches overnight reset)
+                const onFocus = () => { refetchAll(); };
+                window.addEventListener('focus', onFocus);
+
+                unsubs = [
+                    unsubPresence, unsubMessages, unsubReactions, unsubResponses,
+                    () => { supabase.removeChannel(deleteChannel); },
+                    () => { clearInterval(pollInterval); },
+                    () => { window.removeEventListener('focus', onFocus); },
+                ];
             } catch (e) {
                 console.error('GroupChat init error:', e);
                 setLoading(false);
@@ -283,7 +420,7 @@ const GroupChat: React.FC = () => {
             unsubs.forEach(fn => fn());
             setActiveGroupId(null);
         };
-    }, [dbUserId, refetchMessages, setActiveGroupId]);
+    }, [dbUserId, refetchMessages, setActiveGroupId, fetchGroupMembers, fetchGroupStats, refetchAll]);
 
     // ─── Handlers ──────────────────────────────────────────────
     const handleSendMessage = async () => {
@@ -468,7 +605,6 @@ const GroupChat: React.FC = () => {
     // @all option for admins
     const showAllOption = role === 'admin' && 'all'.includes(mentionFilter.toLowerCase());
 
-    const onlineMembersCount = members.filter(m => onlineUserIds.has(m.id)).length;
     const signalWins = todaySignals.filter(s => s.status === 'win').length;
     const signalLosses = todaySignals.filter(s => s.status === 'loss').length;
 
@@ -496,39 +632,48 @@ const GroupChat: React.FC = () => {
     return (
         <div className="flex h-full bg-[#0D1117] text-white overflow-hidden" style={{ fontFamily: "'Inter', sans-serif" }}>
 
-            {/* ─── LEFT SIDEBAR: Members ─── */}
+            {/* ─── LEFT SIDEBAR: Active Today ─── */}
             <div className={`${showMobileMembers ? 'fixed inset-0 z-50 bg-[#0D1117]' : 'hidden'} lg:block lg:relative lg:w-[200px] flex-shrink-0 border-r border-[#30363D] flex flex-col`}>
                 <div className="flex items-center justify-between p-4 border-b border-[#30363D] lg:hidden">
-                    <span className="text-sm font-bold">Members</span>
+                    <span className="text-sm font-bold">Active Today</span>
                     <button onClick={() => setShowMobileMembers(false)} className="text-gray-400 hover:text-white">
                         <span className="material-symbols-outlined text-lg">close</span>
                     </button>
                 </div>
                 <div className="p-4 border-b border-[#30363D]">
                     <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-gray-400 uppercase tracking-widest">Group Members</span>
-                        <span className="bg-[#00BCD4]/15 text-[#00BCD4] px-1.5 py-0.5 rounded text-[10px] font-bold">{members.length}</span>
+                        <span className="text-xs font-bold text-gray-400 uppercase tracking-widest">Active Today</span>
+                        <span className="bg-[#00BCD4]/15 text-[#00BCD4] px-1.5 py-0.5 rounded text-[10px] font-bold">{groupStats.participants}</span>
                     </div>
                     <div className="flex items-center gap-1.5 mt-1.5">
                         <span className="w-1.5 h-1.5 rounded-full bg-[#00C853]"></span>
-                        <span className="text-[10px] text-gray-500">{onlineMembersCount} online</span>
+                        <span className="text-[10px] text-gray-500">{groupStats.online} online · {groupStats.total_members} members</span>
                     </div>
                 </div>
                 <div className="flex-1 overflow-y-auto p-2 space-y-0.5">
-                    {members.map(m => (
-                        <div key={m.id} className="flex items-center gap-2.5 px-2 py-2 rounded-lg hover:bg-[#161B22] transition-colors cursor-pointer group">
-                            <div className="relative flex-shrink-0">
-                                <div className="w-8 h-8 rounded-full flex items-center justify-center text-[11px] font-bold" style={{ backgroundColor: m.color + '20', color: m.color }}>
-                                    {m.initials}
-                                </div>
-                                <span className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-[#0D1117] ${onlineUserIds.has(m.id) ? 'bg-[#00C853]' : 'bg-gray-600'}`}></span>
-                            </div>
-                            <div className="min-w-0 flex-1">
-                                <p className="text-xs font-semibold text-gray-200 truncate group-hover:text-white transition-colors">{m.name}</p>
-                                <p className="text-[10px] text-gray-500 font-mono">{m.winRate}% win rate</p>
-                            </div>
+                    {members.length === 0 ? (
+                        <div className="flex flex-col items-center justify-center py-8 px-3 text-center">
+                            <span className="text-2xl mb-2">👋</span>
+                            <p className="text-[11px] text-gray-500 leading-relaxed">No one has posted yet today. Be the first!</p>
                         </div>
-                    ))}
+                    ) : (
+                        members.map(m => (
+                            <div key={m.id} className="flex items-center gap-2.5 px-2 py-2 rounded-lg hover:bg-[#161B22] transition-colors cursor-pointer group">
+                                <div className="relative flex-shrink-0">
+                                    <div className="w-8 h-8 rounded-full flex items-center justify-center text-[11px] font-bold" style={{ backgroundColor: m.color + '20', color: m.color }}>
+                                        {m.initials}
+                                    </div>
+                                    <span className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-[#0D1117] ${m.online || onlineUserIds.has(m.id) ? 'bg-[#00C853]' : 'bg-gray-600'}`}></span>
+                                </div>
+                                <div className="min-w-0 flex-1">
+                                    <p className="text-xs font-semibold text-gray-200 truncate group-hover:text-white transition-colors">{m.name}</p>
+                                    <p className="text-[10px] text-gray-500">
+                                        {m.message_count || 0} msgs{m.last_message_at ? ` · ${relativeTime(m.last_message_at)}` : ''}
+                                    </p>
+                                </div>
+                            </div>
+                        ))
+                    )}
                 </div>
             </div>
 
@@ -545,7 +690,7 @@ const GroupChat: React.FC = () => {
                         </div>
                         <div>
                             <h2 className="text-sm font-bold text-white">TradingKarna Team</h2>
-                            <span className="text-[10px] text-gray-500">{onlineMembersCount} members online • {todaySignals.length} signals today</span>
+                            <span className="text-[10px] text-gray-500">{groupStats.online} online · {groupStats.messages} messages today</span>
                         </div>
                     </div>
                     <div className="flex items-center gap-2">
@@ -582,6 +727,14 @@ const GroupChat: React.FC = () => {
                     className="flex-1 overflow-y-auto px-5 py-4 space-y-4 relative"
                     onScroll={() => { isNearBottomRef.current = checkNearBottom(); }}
                 >
+                    {/* Daily reset banner */}
+                    {chatCleared && messages.length === 0 && (
+                        <div className="flex flex-col items-center justify-center py-12 text-center">
+                            <span className="material-symbols-outlined text-3xl text-gray-600 mb-2">wb_sunny</span>
+                            <p className="text-sm text-gray-400 font-semibold">New day — chat cleared at midnight CT</p>
+                            <p className="text-[10px] text-gray-600 mt-1">Start a conversation or share a signal</p>
+                        </div>
+                    )}
                     {messages.map((msg, idx) => {
                         // Date divider: show when date changes between consecutive messages
                         const prevMsg = idx > 0 ? messages[idx - 1] : null;
@@ -807,6 +960,7 @@ const GroupChat: React.FC = () => {
                             <span className="material-symbols-outlined text-lg">send</span>
                         </button>
                     </div>
+                    <p className="text-[9px] text-gray-600 mt-1.5 text-center">Chat resets daily at midnight CT</p>
                 </div>
             </div>
 
