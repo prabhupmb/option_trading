@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { useInbox, InboxItem, InboxChannel } from '../hooks/useInbox';
+import { useNotifications, InboxItem, InboxChannel } from '../context/NotificationProvider';
 
 // ─── Relative time ──────────────────────────────────────────
 
@@ -25,6 +25,18 @@ const SEVERITY_RAIL: Record<string, string> = {
   SUCCESS: 'bg-emerald-500',
   INFO: 'bg-slate-500',
 };
+
+// ─── Kind icon ──────────────────────────────────────────────
+
+function kindIcon(kind: string): string {
+  switch (kind) {
+    case 'CHAT': return 'chat';
+    case 'MENTION': return 'alternate_email';
+    case 'ANNOUNCEMENT': return 'campaign';
+    case 'SIGNAL': return 'monitoring';
+    default: return 'notifications';
+  }
+}
 
 // ─── Tab type ───────────────────────────────────────────────
 
@@ -57,11 +69,17 @@ const InboxRow: React.FC<{
     if (item.action_url) {
       if (isUnread) onRead(item.id);
       onNavigate?.(item.action_url);
+    } else if (item.ref_table === 'group_messages' && item.ref_id) {
+      if (isUnread) onRead(item.id);
+      onNavigate?.('chat');
     } else {
       setExpanded(v => !v);
       if (isUnread) onRead(item.id);
     }
   };
+
+  const icon = kindIcon(item.kind);
+  const showCount = (item.kind === 'CHAT' || item.kind === 'MENTION') && item.unread_count > 1;
 
   return (
     <button
@@ -76,6 +94,7 @@ const InboxRow: React.FC<{
       <div className="flex-1 min-w-0">
         {/* Title line */}
         <div className="flex items-center gap-2">
+          <span className="material-symbols-outlined text-sm text-zinc-500 shrink-0">{icon}</span>
           {item.symbol && (
             <span className="px-1.5 py-0.5 rounded text-[10px] font-black font-mono uppercase bg-zinc-800 text-zinc-300 border border-zinc-700/40 shrink-0">
               {item.symbol}
@@ -84,7 +103,12 @@ const InboxRow: React.FC<{
           <span className={`text-sm truncate ${isUnread ? 'font-semibold text-zinc-100' : 'text-zinc-400'}`}>
             {item.title}
           </span>
-          {isUnread && (
+          {showCount && (
+            <span className="ml-auto px-1.5 py-0.5 rounded-full text-[9px] font-black bg-zinc-700 text-zinc-300 shrink-0">
+              {item.unread_count > 99 ? '99+' : item.unread_count}
+            </span>
+          )}
+          {isUnread && !showCount && (
             <span className="ml-auto w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
           )}
         </div>
@@ -115,7 +139,10 @@ interface NotificationInboxProps {
 }
 
 const NotificationInbox: React.FC<NotificationInboxProps> = ({ onNavigate }) => {
-  const { items, unread, loading, error, refetch, markRead, markAllRead } = useInbox();
+  const {
+    items, unread, loading, error, refetch, markRead, markAllRead,
+    muted, toggleMute, desktopPermission, requestDesktopPermission,
+  } = useNotifications();
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<Tab>('all');
   const panelRef = useRef<HTMLDivElement>(null);
@@ -145,13 +172,6 @@ const NotificationInbox: React.FC<NotificationInboxProps> = ({ onNavigate }) => 
     document.addEventListener('keydown', handler);
     return () => document.removeEventListener('keydown', handler);
   }, [open]);
-
-  // Close on route change (currentView passed via onNavigate)
-  const prevOpen = useRef(open);
-  useEffect(() => {
-    if (prevOpen.current && open) setOpen(false);
-    prevOpen.current = open;
-  }, [onNavigate]);
 
   // Refetch on open
   const togglePanel = useCallback(() => {
@@ -206,9 +226,33 @@ const NotificationInbox: React.FC<NotificationInboxProps> = ({ onNavigate }) => 
           <div className="px-4 pt-4 pb-3 border-b border-[#1e2430] shrink-0">
             <div className="flex items-center justify-between mb-3">
               <h3 className="text-xs font-black uppercase tracking-widest text-zinc-200">Inbox</h3>
-              <button onClick={() => setOpen(false)} className="text-zinc-500 hover:text-zinc-300 transition-colors">
-                <span className="material-symbols-outlined text-lg">close</span>
-              </button>
+              <div className="flex items-center gap-1">
+                {/* Mute toggle */}
+                <button
+                  onClick={toggleMute}
+                  className={`w-7 h-7 flex items-center justify-center rounded-md transition-colors ${
+                    muted ? 'text-red-400 hover:bg-red-400/10' : 'text-zinc-500 hover:text-zinc-300 hover:bg-white/5'
+                  }`}
+                  title={muted ? 'Unmute sounds' : 'Mute sounds'}
+                >
+                  <span className="material-symbols-outlined text-base">
+                    {muted ? 'volume_off' : 'volume_up'}
+                  </span>
+                </button>
+                {/* Desktop alerts */}
+                {desktopPermission !== 'granted' && (
+                  <button
+                    onClick={requestDesktopPermission}
+                    className="w-7 h-7 flex items-center justify-center rounded-md text-zinc-500 hover:text-zinc-300 hover:bg-white/5 transition-colors"
+                    title="Enable desktop notifications"
+                  >
+                    <span className="material-symbols-outlined text-base">desktop_windows</span>
+                  </button>
+                )}
+                <button onClick={() => setOpen(false)} className="text-zinc-500 hover:text-zinc-300 transition-colors ml-1">
+                  <span className="material-symbols-outlined text-lg">close</span>
+                </button>
+              </div>
             </div>
             <div className="flex gap-1.5">
               {TABS.map(t => (

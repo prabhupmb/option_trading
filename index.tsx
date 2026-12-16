@@ -4,6 +4,7 @@ import ReactDOM from 'react-dom/client';
 import App from './App';
 import EtfShareCard from './components/EtfShareCard';
 import { BrokerProvider } from './context/BrokerContext';
+import { NotificationProvider } from './context/NotificationProvider';
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {
@@ -19,7 +20,9 @@ root.render(
       <EtfShareCard />
     ) : (
       <BrokerProvider>
-        <App />
+        <NotificationProvider>
+          <App />
+        </NotificationProvider>
       </BrokerProvider>
     )}
   </React.StrictMode>

@@ -15,6 +15,9 @@ import {
     clearGroupMessages as clearGroupMessagesService,
 } from '../services/groupChatService';
 import { supabase } from '../services/supabase';
+import { useNotifications } from '../context/NotificationProvider';
+import { playSound } from '../lib/notificationSounds';
+import PushBroadcastModal from './PushBroadcastModal';
 
 // ─── TYPES ─────────────────────────────────────────────────────
 interface Reaction {
@@ -102,9 +105,24 @@ const renderMessageText = (text: string) => {
     );
 };
 
+// ─── DATE DIVIDER HELPER ──────────────────────────────────────
+function getDateLabel(isoOrTime: string): string {
+    // The timestamp field might be "HH:MM AM" or ISO string
+    // We'll parse from the message's raw created_at if available
+    const d = new Date(isoOrTime);
+    if (isNaN(d.getTime())) return '';
+    const today = new Date();
+    const yesterday = new Date(today);
+    yesterday.setDate(yesterday.getDate() - 1);
+    if (d.toDateString() === today.toDateString()) return 'Today';
+    if (d.toDateString() === yesterday.toDateString()) return 'Yesterday';
+    return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+}
+
 // ─── COMPONENT ─────────────────────────────────────────────────
 const GroupChat: React.FC = () => {
     const { dbUserId, verificationData, role } = useAuth();
+    const { setActiveGroupId, muted } = useNotifications();
 
     const [groupId, setGroupId] = useState<string | null>(null);
     const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -121,25 +139,25 @@ const GroupChat: React.FC = () => {
     const [onlineUserIds, setOnlineUserIds] = useState<Set<string>>(new Set());
     const [showClearConfirm, setShowClearConfirm] = useState(false);
     const [clearing, setClearing] = useState(false);
+    const [showNewMsgPill, setShowNewMsgPill] = useState(false);
+    const [showBroadcast, setShowBroadcast] = useState(false);
 
     const chatEndRef = useRef<HTMLDivElement>(null);
+    const chatContainerRef = useRef<HTMLDivElement>(null);
     const inputRef = useRef<HTMLInputElement>(null);
     const groupIdRef = useRef<string | null>(null);
+    const isNearBottomRef = useRef(true);
 
-    const playNotificationSound = useCallback(() => {
-        try {
-            const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
-            const osc = ctx.createOscillator();
-            const gain = ctx.createGain();
-            osc.connect(gain);
-            gain.connect(ctx.destination);
-            osc.frequency.setValueAtTime(880, ctx.currentTime);
-            osc.frequency.exponentialRampToValueAtTime(660, ctx.currentTime + 0.1);
-            gain.gain.setValueAtTime(0.15, ctx.currentTime);
-            gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.3);
-            osc.start(ctx.currentTime);
-            osc.stop(ctx.currentTime + 0.3);
-        } catch (_) {}
+    // Track if user is near bottom of chat
+    const checkNearBottom = useCallback(() => {
+        const el = chatContainerRef.current;
+        if (!el) return true;
+        return el.scrollHeight - el.scrollTop - el.clientHeight < 100;
+    }, []);
+
+    const scrollToBottom = useCallback((behavior: ScrollBehavior = 'smooth') => {
+        chatEndRef.current?.scrollIntoView({ behavior });
+        setShowNewMsgPill(false);
     }, []);
 
     const [signalForm, setSignalForm] = useState<SignalFormData>({
@@ -165,9 +183,17 @@ const GroupChat: React.FC = () => {
         return `1:${(reward / risk).toFixed(1)}`;
     }, [signalForm.strikePrice, signalForm.stopLoss, signalForm.target]);
 
+    // Smart auto-scroll: only scroll down if user is near bottom
     useEffect(() => {
-        chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-    }, [messages]);
+        if (isNearBottomRef.current) {
+            scrollToBottom('smooth');
+        } else if (messages.length > 0) {
+            const last = messages[messages.length - 1];
+            if (last.senderId !== dbUserId) {
+                setShowNewMsgPill(true);
+            }
+        }
+    }, [messages, dbUserId, scrollToBottom]);
 
     // Re-fetch all messages — used by reaction/response subscriptions
     const refetchMessages = useCallback(async () => {
@@ -205,6 +231,7 @@ const GroupChat: React.FC = () => {
                 const gid: string = membership.group_id;
                 setGroupId(gid);
                 groupIdRef.current = gid;
+                setActiveGroupId(gid);
 
                 // Parallel initial data fetch
                 const [msgs, mems, sigs] = await Promise.all([
@@ -233,7 +260,7 @@ const GroupChat: React.FC = () => {
                         // Dedup by id
                         if (withoutTemp.find(m => m.id === newMsg.id)) return withoutTemp;
                         // Play sound only for messages from others
-                        if (newMsg.senderId !== dbUserId) playNotificationSound();
+                        if (newMsg.senderId !== dbUserId && !muted) playSound('CHAT');
                         return [...withoutTemp, newMsg];
                     });
                 });
@@ -252,8 +279,11 @@ const GroupChat: React.FC = () => {
 
         init();
 
-        return () => unsubs.forEach(fn => fn());
-    }, [dbUserId, refetchMessages]);
+        return () => {
+            unsubs.forEach(fn => fn());
+            setActiveGroupId(null);
+        };
+    }, [dbUserId, refetchMessages, setActiveGroupId]);
 
     // ─── Handlers ──────────────────────────────────────────────
     const handleSendMessage = async () => {
@@ -435,6 +465,9 @@ const GroupChat: React.FC = () => {
         m.name.toLowerCase().includes(mentionFilter)
     );
 
+    // @all option for admins
+    const showAllOption = role === 'admin' && 'all'.includes(mentionFilter.toLowerCase());
+
     const onlineMembersCount = members.filter(m => onlineUserIds.has(m.id)).length;
     const signalWins = todaySignals.filter(s => s.status === 'win').length;
     const signalLosses = todaySignals.filter(s => s.status === 'loss').length;
@@ -520,13 +553,22 @@ const GroupChat: React.FC = () => {
                             <span className="material-symbols-outlined text-lg">signal_cellular_alt</span>
                         </button>
                         {role === 'admin' && (
-                            <button
-                                onClick={() => setShowClearConfirm(true)}
-                                className="w-8 h-8 rounded-lg hover:bg-red-500/10 flex items-center justify-center text-gray-400 hover:text-red-400 transition-colors"
-                                title="Clear all messages"
-                            >
-                                <span className="material-symbols-outlined text-lg">delete_sweep</span>
-                            </button>
+                            <>
+                                <button
+                                    onClick={() => setShowBroadcast(true)}
+                                    className="w-8 h-8 rounded-lg hover:bg-amber-500/10 flex items-center justify-center text-gray-400 hover:text-amber-400 transition-colors"
+                                    title="Push Broadcast"
+                                >
+                                    <span className="material-symbols-outlined text-lg">campaign</span>
+                                </button>
+                                <button
+                                    onClick={() => setShowClearConfirm(true)}
+                                    className="w-8 h-8 rounded-lg hover:bg-red-500/10 flex items-center justify-center text-gray-400 hover:text-red-400 transition-colors"
+                                    title="Clear all messages"
+                                >
+                                    <span className="material-symbols-outlined text-lg">delete_sweep</span>
+                                </button>
+                            </>
                         )}
                         <button className="w-8 h-8 rounded-lg hover:bg-[#161B22] flex items-center justify-center text-gray-400 hover:text-white transition-colors">
                             <span className="material-symbols-outlined text-lg">settings</span>
@@ -535,9 +577,27 @@ const GroupChat: React.FC = () => {
                 </div>
 
                 {/* Messages Area */}
-                <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
-                    {messages.map(msg => (
-                        <div key={msg.id} className="group/msg animate-in fade-in duration-200">
+                <div
+                    ref={chatContainerRef}
+                    className="flex-1 overflow-y-auto px-5 py-4 space-y-4 relative"
+                    onScroll={() => { isNearBottomRef.current = checkNearBottom(); }}
+                >
+                    {messages.map((msg, idx) => {
+                        // Date divider: show when date changes between consecutive messages
+                        const prevMsg = idx > 0 ? messages[idx - 1] : null;
+                        const curLabel = getDateLabel(msg.timestamp);
+                        const prevLabel = prevMsg ? getDateLabel(prevMsg.timestamp) : '';
+                        const showDivider = curLabel && curLabel !== prevLabel;
+                        return (
+                        <React.Fragment key={msg.id}>
+                        {showDivider && (
+                            <div className="flex items-center gap-3 py-2">
+                                <div className="flex-1 h-px bg-[#30363D]" />
+                                <span className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">{curLabel}</span>
+                                <div className="flex-1 h-px bg-[#30363D]" />
+                            </div>
+                        )}
+                        <div className="group/msg animate-in fade-in duration-200">
                             {msg.signal ? (
                                 /* ─── Signal Card Message ─── */
                                 <div className="flex items-start gap-3">
@@ -675,8 +735,19 @@ const GroupChat: React.FC = () => {
                                 </div>
                             )}
                         </div>
-                    ))}
+                        </React.Fragment>
+                        );
+                    })}
                     <div ref={chatEndRef} />
+                    {/* New messages pill */}
+                    {showNewMsgPill && (
+                        <button
+                            onClick={() => scrollToBottom('smooth')}
+                            className="sticky bottom-3 left-1/2 -translate-x-1/2 px-4 py-1.5 rounded-full bg-[#00BCD4] text-black text-xs font-bold shadow-lg shadow-[#00BCD4]/20 hover:bg-[#00BCD4]/90 transition-all z-10"
+                        >
+                            New messages
+                        </button>
+                    )}
                 </div>
 
                 {/* Input Area */}
@@ -686,6 +757,16 @@ const GroupChat: React.FC = () => {
                         <div className="absolute bottom-full left-5 mb-2 w-60 bg-[#161B22] border border-[#30363D] rounded-xl shadow-2xl shadow-black/50 overflow-hidden z-20">
                             <div className="px-3 py-2 text-[10px] text-gray-500 font-bold uppercase tracking-widest border-b border-[#30363D]">Mention a member</div>
                             <div className="max-h-48 overflow-y-auto">
+                                {showAllOption && (
+                                    <button onClick={() => insertMention('all')}
+                                        className="w-full flex items-center gap-2.5 px-3 py-2 hover:bg-[#00BCD4]/10 transition-colors text-left border-b border-[#30363D]/50"
+                                    >
+                                        <div className="w-6 h-6 rounded-full flex items-center justify-center text-[9px] font-bold bg-amber-500/20 text-amber-400">
+                                            @
+                                        </div>
+                                        <span className="text-xs text-amber-300 font-semibold">@all — notify everyone</span>
+                                    </button>
+                                )}
                                 {filteredMembers.map(m => (
                                     <button key={m.id} onClick={() => insertMention(m.name)}
                                         className="w-full flex items-center gap-2.5 px-3 py-2 hover:bg-[#00BCD4]/10 transition-colors text-left"
@@ -895,6 +976,9 @@ const GroupChat: React.FC = () => {
                     </div>
                 </div>
             )}
+
+            {/* Push Broadcast Modal (Admin only) */}
+            <PushBroadcastModal open={showBroadcast} onClose={() => setShowBroadcast(false)} />
         </div>
     );
 };
