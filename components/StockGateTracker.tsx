@@ -594,7 +594,7 @@ const ManualCloseModal: React.FC<{
                         <button onClick={onClose} className="flex-1 py-3 border border-[#1e2430] text-slate-400 font-bold rounded-xl hover:bg-[#1a1f2e] transition-colors text-xs uppercase tracking-wide">Cancel</button>
                         <button onClick={() => onConfirm(position)} disabled={closing}
                             className="flex-[2] py-3 bg-[#ff4757] hover:bg-[#ff4757]/80 text-white font-black rounded-xl transition-all text-xs uppercase tracking-wide flex items-center justify-center gap-2 disabled:opacity-50">
-                            {closing ? <><div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />Closing...</> : <><span className="material-symbols-outlined text-sm">close</span>Confirm Close</>}
+                            {closing ? <><div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> Closing...</> : <><span className="material-symbols-outlined text-sm">close</span> Confirm Close</>}
                         </button>
                     </div>
                 </div>

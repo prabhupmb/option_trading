@@ -127,7 +127,8 @@ export const NotificationProvider: React.FC<{ children: ReactNode }> = ({ childr
           return;
         }
 
-        const rows = ((fallback || []) as InboxItem[]).map(r => ({ ...r, unread_count: r.unread_count ?? 1 }));
+        const safeFallback = Array.isArray(fallback) ? fallback : [];
+        const rows = (safeFallback as InboxItem[]).map(r => ({ ...r, unread_count: r.unread_count ?? 1 }));
         setItems(rows);
         setUnread(computeUnread(rows));
         setError(null);
@@ -135,7 +136,8 @@ export const NotificationProvider: React.FC<{ children: ReactNode }> = ({ childr
         return;
       }
 
-      const rows = ((data || []) as InboxItem[]).map(r => ({ ...r, unread_count: r.unread_count ?? 1 }));
+      const safeData = Array.isArray(data) ? data : [];
+      const rows = (safeData as InboxItem[]).map(r => ({ ...r, unread_count: r.unread_count ?? 1 }));
       setItems(rows);
       setUnread(computeUnread(rows));
       setError(null);

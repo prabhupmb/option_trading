@@ -382,7 +382,7 @@ const IronGateDayDashboard: React.FC<Props> = ({ onExecute }) => {
               {(historyDateFrom || historyDateTo) && historyPreset === 'all' && (
                 <button onClick={() => { setHistoryDateFrom(''); setHistoryDateTo(''); }} style={{ fontSize: 10, fontWeight: 700, color: C.textMuted, background: 'none', border: 'none', cursor: 'pointer', textDecoration: 'underline' }}>clear</button>
               )}
-              <span style={{ marginLeft: 'auto', fontSize: 9, color: C.textMuted, fontWeight: 700 }}>{filteredHistory.length} of {allHistory.length} shown</span>
+              <span style={{ marginLeft: 'auto', fontSize: 9, color: C.textMuted, fontWeight: 700 }}>{filteredHistory.length} of {Math.max(allHistory.length, filteredHistory.length)} shown</span>
             </div>
             <HistoryTable
               history={filteredHistory}

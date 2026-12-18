@@ -133,9 +133,9 @@ const PushBroadcastModal: React.FC<PushBroadcastModalProps> = ({ open, onClose }
             className="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-black text-sm font-bold transition-all disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center gap-2"
           >
             {sending ? (
-              <><div className="w-4 h-4 border-2 border-black/30 border-t-black rounded-full animate-spin" />Sending...</>
+              <><div className="w-4 h-4 border-2 border-black/30 border-t-black rounded-full animate-spin" /> Sending...</>
             ) : (
-              <><span className="material-symbols-outlined text-sm">send</span>Broadcast</>
+              <><span className="material-symbols-outlined text-sm">send</span> Broadcast</>
             )}
           </button>
         </div>

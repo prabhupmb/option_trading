@@ -1042,9 +1042,9 @@ const GroupChat: React.FC = () => {
                                     className="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-sm font-bold transition-all disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                                 >
                                     {clearing ? (
-                                        <><div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />Clearing...</>
+                                        <><div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> Clearing...</>
                                     ) : (
-                                        <><span className="material-symbols-outlined text-sm">delete_forever</span>Clear All</>
+                                        <><span className="material-symbols-outlined text-sm">delete_forever</span> Clear All</>
                                     )}
                                 </button>
                             </div>

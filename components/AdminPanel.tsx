@@ -978,9 +978,9 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ currentUser }) => {
                                     className="flex-[2] py-3 bg-red-600 hover:bg-red-500 text-white font-black rounded-xl text-xs uppercase tracking-wide disabled:opacity-40 disabled:cursor-not-allowed transition flex items-center justify-center gap-2"
                                 >
                                     {isDeleting ? (
-                                        <><div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />Deleting...</>
+                                        <><div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> Deleting...</>
                                     ) : (
-                                        <><span className="material-symbols-outlined text-sm">delete_forever</span>Delete Permanently</>
+                                        <><span className="material-symbols-outlined text-sm">delete_forever</span> Delete Permanently</>
                                     )}
                                 </button>
                             </div>
