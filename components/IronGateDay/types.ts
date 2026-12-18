@@ -80,7 +80,7 @@ export interface IronGateDayHistory {
 }
 
 export type SignalFilter = 'ALL' | 'STRONG_BUY' | 'BUY' | 'STRONG_SELL' | 'SELL';
-export type ActiveTab = 'positions' | 'history' | 'claude-picks';
+export type ActiveTab = 'positions' | 'history' | 'claude-picks' | 'auto-trades';
 export type ConnectionStatus = 'connected' | 'idle' | 'disconnected';
 
 export interface Toast {

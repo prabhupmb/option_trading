@@ -10,6 +10,7 @@ import { TabSwitcher } from './TabSwitcher';
 import { OpenPositionsTable } from './OpenPositionsTable';
 import { HistoryTable } from './HistoryTable';
 import ClaudePicksTab from './ClaudePicksTab';
+import StockDayAutoTrades from './StockDayAutoTrades';
 import type { ActiveTab, SignalFilter, Toast } from './types';
 
 /* ─── Keyframe styles ─────────────────────────────────────── */
@@ -337,6 +338,8 @@ const IronGateDayDashboard: React.FC<Props> = ({ onExecute }) => {
           />
         ) : activeTab === 'claude-picks' ? (
           <ClaudePicksTab pendingCount={pendingPicksCount} onPendingCountChange={setPendingPicksCount} />
+        ) : activeTab === 'auto-trades' ? (
+          <StockDayAutoTrades />
         ) : (
           <>
             {/* History date filter bar */}

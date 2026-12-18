@@ -14,10 +14,11 @@ interface Props {
 export const TabSwitcher: React.FC<Props> = ({
   activeTab, openCount, historyCount, historyPulse, pendingPicksCount = 0, onTabChange,
 }) => {
-  const tabs: { id: ActiveTab; label: string; count: number; hasPulse?: boolean; icon?: string }[] = [
+  const tabs: { id: ActiveTab; label: string; count: number; hasPulse?: boolean; icon?: string; hideCount?: boolean }[] = [
     { id: 'positions', label: 'Open Positions', count: openCount },
     { id: 'history',   label: "Today's History", count: historyCount, hasPulse: historyPulse },
     { id: 'claude-picks', label: 'Claude Picks', count: pendingPicksCount, icon: '🤖' },
+    { id: 'auto-trades', label: 'Auto-Trades', count: 0, hideCount: true },
   ];
 
   return (
@@ -36,7 +37,7 @@ export const TabSwitcher: React.FC<Props> = ({
             key={tab.id}
             onClick={() => onTabChange(tab.id)}
             style={{
-              background: isActive ? (tab.id === 'claude-picks' ? '#7C3AED' : C.blue) : 'transparent',
+              background: isActive ? (tab.id === 'claude-picks' ? '#7C3AED' : tab.id === 'auto-trades' ? '#059669' : C.blue) : 'transparent',
               border: 'none',
               borderRadius: 20,
               padding: '8px 18px',
@@ -51,7 +52,7 @@ export const TabSwitcher: React.FC<Props> = ({
               textTransform: 'uppercase',
               letterSpacing: '0.06em',
               transition: 'all 0.2s',
-              boxShadow: isActive ? (tab.id === 'claude-picks' ? '0 2px 12px rgba(124,58,237,0.3)' : '0 2px 12px rgba(59,130,246,0.3)') : 'none',
+              boxShadow: isActive ? (tab.id === 'claude-picks' ? '0 2px 12px rgba(124,58,237,0.3)' : tab.id === 'auto-trades' ? '0 2px 12px rgba(5,150,105,0.3)' : '0 2px 12px rgba(59,130,246,0.3)') : 'none',
               outline: 'none',
               whiteSpace: 'nowrap',
               position: 'relative',
@@ -70,19 +71,21 @@ export const TabSwitcher: React.FC<Props> = ({
             )}
             {tab.icon && <span style={{ fontSize: 13 }}>{tab.icon}</span>}
             {tab.label}
-            <span style={{
-              background: isActive ? 'rgba(255,255,255,0.2)' : C.cardBorder,
-              color: isActive ? '#fff' : C.textMuted,
-              borderRadius: 10,
-              padding: '1px 7px',
-              fontSize: 11,
-              fontWeight: 900,
-              fontFamily: 'JetBrains Mono, monospace',
-              minWidth: 20,
-              textAlign: 'center',
-            }}>
-              {tab.count}
-            </span>
+            {!tab.hideCount && (
+              <span style={{
+                background: isActive ? 'rgba(255,255,255,0.2)' : C.cardBorder,
+                color: isActive ? '#fff' : C.textMuted,
+                borderRadius: 10,
+                padding: '1px 7px',
+                fontSize: 11,
+                fontWeight: 900,
+                fontFamily: 'JetBrains Mono, monospace',
+                minWidth: 20,
+                textAlign: 'center',
+              }}>
+                {tab.count}
+              </span>
+            )}
             {/* Bell badge for pending picks */}
             {tab.id === 'claude-picks' && !isActive && pendingPicksCount > 0 && (
               <span style={{
