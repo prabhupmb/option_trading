@@ -65,18 +65,18 @@ function pf(v: unknown): number | null {
 }
 
 function fmt(n: number | null | undefined, d = 2): string {
-  if (n == null) return '\u2014';
+  if (n == null) return '—';
   return n.toFixed(d);
 }
 
 function fmtDollar(n: number | null | undefined): string {
-  if (n == null) return '\u2014';
+  if (n == null) return '—';
   return `$${Number(n).toFixed(2)}`;
 }
 
-/** confirm_at / filled_at are already ET wall-clock \u2014 do NOT timezone-convert */
+/** confirm_at / filled_at are already ET wall-clock — do NOT timezone-convert */
 function fmtTime(iso: string | null): string {
-  if (!iso) return '\u2014';
+  if (!iso) return '—';
   const m = iso.match(/(\d{2}):(\d{2})/);
   if (m) {
     let h = parseInt(m[1]);
@@ -90,8 +90,12 @@ function fmtTime(iso: string | null): string {
 }
 
 function fmtDate(iso: string | null): string {
-  if (!iso) return '\u2014';
+  if (!iso) return '—';
   return iso.slice(0, 10);
+}
+
+function winPctColor(pct: number): string {
+  return pct >= 55 ? C.accentGreen : pct >= 45 ? C.accentYellow : C.accentRed;
 }
 
 function normalizeRow(raw: any): ICTPosition {
@@ -129,7 +133,7 @@ const StatusBadge: React.FC<{ status: string; closeReason?: string | null }> = (
   };
   const c = cfg[status] || cfg.EXPIRED;
   const lbl = (status === 'EXPIRED' || status === 'MANUAL_CLOSE') && closeReason
-    ? `${c.label} \u00b7 ${closeReason.replace(/_/g, ' ')}`
+    ? `${c.label} · ${closeReason.replace(/_/g, ' ')}`
     : c.label;
   return (
     <span style={{ fontSize: 9, fontWeight: 700, padding: '2px 7px', borderRadius: 4, background: c.bg, border: `1px solid ${c.border}`, color: c.color, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
@@ -207,7 +211,7 @@ const ICTCard: React.FC<{ pos: ICTPosition; styleTab: 'DAY' | 'SWING' }> = ({ po
         {/* Row 3: Price levels */}
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <StatCell label="Limit" value={fmtDollar(pos.entry_price)} />
-          {pos.fill_price != null && <StatCell label="Fill" value={fmtDollar(pos.fill_price)} valueColor={C.accentGreen} />}
+          {pos.fill_price != null && pos.status !== 'EXPIRED' && <StatCell label="Fill" value={fmtDollar(pos.fill_price)} valueColor={C.accentGreen} />}
           <StatCell label="Stop" value={fmtDollar(pos.stop_loss)} valueColor={C.accentRed} />
           <StatCell label="Target" value={fmtDollar(pos.target_price)} valueColor={C.accentGreen} />
           <StatCell label="R:R" value={`${fmt(pos.risk_reward, 1)}R`} valueColor={C.accentYellow} />
@@ -216,7 +220,7 @@ const ICTCard: React.FC<{ pos: ICTPosition; styleTab: 'DAY' | 'SWING' }> = ({ po
         {/* Row 4: FVG + bias + discount */}
         <div style={{ display: 'flex', gap: 12, fontSize: 11, color: C.textSecondary, flexWrap: 'wrap', alignItems: 'center' }}>
           {(pos.fvg_low != null || pos.fvg_high != null) && (
-            <span>FVG <span style={{ color: C.textPrimary, fontWeight: 700, fontFamily: 'JetBrains Mono, monospace' }}>{fmtDollar(pos.fvg_low)}\u2013{fmtDollar(pos.fvg_high)}</span></span>
+            <span>FVG <span style={{ color: C.textPrimary, fontWeight: 700, fontFamily: 'JetBrains Mono, monospace' }}>{`${fmtDollar(pos.fvg_low)}–${fmtDollar(pos.fvg_high)}`}</span></span>
           )}
           {pos.displacement_atr != null && (
             <span>Disp ATR <span style={{ color: C.textPrimary, fontWeight: 700, fontFamily: 'JetBrains Mono, monospace' }}>{fmt(pos.displacement_atr)}</span></span>
@@ -225,7 +229,7 @@ const ICTCard: React.FC<{ pos: ICTPosition; styleTab: 'DAY' | 'SWING' }> = ({ po
             <span>
               Bias <span style={{ fontWeight: 700, color: C.textPrimary }}>{pos.bias}</span>
               {pos.bias_aligned != null && (
-                <span style={{ marginLeft: 4, fontSize: 10 }}>{pos.bias_aligned ? '\u2705 aligned' : '\u26a0\ufe0f counter'}</span>
+                <span style={{ marginLeft: 4, fontSize: 10 }}>{pos.bias_aligned ? '✅ aligned' : '⚠️ counter'}</span>
               )}
             </span>
           )}
@@ -249,8 +253,16 @@ const ICTCard: React.FC<{ pos: ICTPosition; styleTab: 'DAY' | 'SWING' }> = ({ po
           </div>
         )}
 
-        {/* Row 5b: Closed data */}
-        {isClosed && (
+        {/* Row 5b: Closed data — EXPIRED shows only reason + deadline */}
+        {isClosed && pos.status === 'EXPIRED' && (
+          <div style={{ display: 'flex', gap: 12, fontSize: 12, color: C.textSecondary, alignItems: 'center', flexWrap: 'wrap', background: C.innerRowBg, border: `1px solid ${C.cardBorder}`, borderRadius: 8, padding: '10px 14px' }}>
+            <span style={{ fontWeight: 700, color: '#6B7280', textTransform: 'uppercase', letterSpacing: '0.04em' }}>{(pos.close_reason || 'EXPIRED').replace(/_/g, ' ')}</span>
+            {pos.fill_deadline && (
+              <span>Fill deadline <span style={{ color: C.textPrimary, fontWeight: 700, fontFamily: 'JetBrains Mono, monospace' }}>{styleTab === 'DAY' ? fmtTime(pos.fill_deadline) : fmtDate(pos.fill_deadline)}</span></span>
+            )}
+          </div>
+        )}
+        {isClosed && pos.status !== 'EXPIRED' && (
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <StatCell label="Exit" value={fmtDollar(pos.exit_price)} />
             <StatCell label="PnL %" value={`${(pos.pnl_pct ?? 0) >= 0 ? '+' : ''}${fmt(pos.pnl_pct)}%`} valueColor={isWin ? C.accentGreen : isLoss ? C.accentRed : C.textSecondary} />
@@ -306,13 +318,13 @@ const StatsStrip: React.FC<{ rows: ICTPosition[] }> = ({ rows }) => {
   return (
     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', background: C.cardBg, border: `1px solid ${C.cardBorder}`, borderRadius: 12, padding: '12px 16px' }}>
       <StatCell label="Trades" value={total} />
-      <StatCell label="Win %" value={`${fmt(winPct, 1)}%`} valueColor={winPct >= 50 ? C.accentGreen : C.accentRed} />
+      <StatCell label="Win %" value={`${fmt(winPct, 1)}%`} valueColor={winPctColor(winPct)} />
       <StatCell label="Avg R" value={`${avgR >= 0 ? '+' : ''}${fmt(avgR)}R`} valueColor={avgR >= 0 ? C.accentGreen : C.accentRed} />
       <StatCell label="Total R" value={`${totalR >= 0 ? '+' : ''}${fmt(totalR)}R`} valueColor={totalR >= 0 ? C.accentGreen : C.accentRed} />
-      <StatCell label={`CALL (${callRows.length})`} value={`${fmt(callWin, 0)}%`} valueColor={C.accentGreen} />
-      <StatCell label={`PUT (${putRows.length})`} value={`${fmt(putWin, 0)}%`} valueColor={C.accentRed} />
-      <StatCell label={`Aligned (${aligned.length})`} value={`${fmt(alignWin, 0)}%`} valueColor={alignWin >= 50 ? C.accentGreen : C.textSecondary} />
-      <StatCell label={`Counter (${counter.length})`} value={`${fmt(counterWin, 0)}%`} valueColor={counterWin >= 50 ? C.accentGreen : C.textSecondary} />
+      <StatCell label={`CALL (${callRows.length})`} value={`${fmt(callWin, 0)}%`} valueColor={winPctColor(callWin)} />
+      <StatCell label={`PUT (${putRows.length})`} value={`${fmt(putWin, 0)}%`} valueColor={winPctColor(putWin)} />
+      <StatCell label={`Aligned (${aligned.length})`} value={`${fmt(alignWin, 0)}%`} valueColor={winPctColor(alignWin)} />
+      <StatCell label={`Counter (${counter.length})`} value={`${fmt(counterWin, 0)}%`} valueColor={winPctColor(counterWin)} />
     </div>
   );
 };
@@ -334,7 +346,7 @@ const EmptyBox: React.FC<{ text: string }> = ({ text }) => (
 );
 
 /* ══════════════════════════════════════════════════
-   ICT Gate \u2014 Main Component
+   ICT Gate — Main Component
    ══════════════════════════════════════════════════ */
 const ICTGate: React.FC = () => {
   const [styleTab, setStyleTab] = useState<'DAY' | 'SWING'>('DAY');
@@ -457,7 +469,7 @@ const ICTGate: React.FC = () => {
         {/* ── Error ────────────────────────────── */}
         {error && (
           <div style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.35)', borderRadius: 12, padding: '12px 18px', display: 'flex', alignItems: 'center', gap: 10 }}>
-            <span style={{ fontSize: 18 }}>{'\u26a0\ufe0f'}</span>
+            <span style={{ fontSize: 18 }}>⚠️</span>
             <div style={{ flex: 1 }}>
               <div style={{ fontSize: 13, fontWeight: 700, color: C.accentRed }}>Error</div>
               <div style={{ fontSize: 11, color: 'rgba(239,68,68,0.7)' }}>{error}</div>
