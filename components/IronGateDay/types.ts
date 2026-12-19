@@ -44,6 +44,11 @@ export interface IronGateDayPosition {
   target_method: string | null;
   stop_risk_pct: number | null;
   minutes_left_at_lock: number | null;
+  in_killzone: boolean | null;
+  swept_liquidity: boolean | null;
+  sweep_type: 'PDL' | 'PDH' | null;
+  sweep_level: number | null;
+  sweep_extreme: number | null;
 }
 
 export interface IronGateDayHistory {
@@ -77,6 +82,11 @@ export interface IronGateDayHistory {
   target_method: string | null;
   stop_risk_pct: number | null;
   minutes_left_at_lock: number | null;
+  in_killzone: boolean | null;
+  swept_liquidity: boolean | null;
+  sweep_type: 'PDL' | 'PDH' | null;
+  sweep_level: number | null;
+  sweep_extreme: number | null;
 }
 
 export type SignalFilter = 'ALL' | 'STRONG_BUY' | 'BUY' | 'STRONG_SELL' | 'SELL';

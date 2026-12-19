@@ -92,6 +92,16 @@ export const HistoryCard: React.FC<Props> = ({ entry }) => {
                   {entry.target_method === 'DAY-PCT' ? 'DAY' : entry.target_method === 'FIB-1h-all' ? 'FIB 1h' : entry.target_method}
                 </span>
               )}
+              {entry.in_killzone && (
+                <span style={{ fontSize: 9, fontWeight: 700, padding: '2px 7px', borderRadius: 4, background: 'rgba(34,197,94,0.12)', border: '1px solid rgba(34,197,94,0.35)', color: C.accentGreen, letterSpacing: '0.06em' }}>
+                  KZ
+                </span>
+              )}
+              {entry.swept_liquidity && (
+                <span title={`Prior-day level ${entry.sweep_level ?? '—'}, extreme ${entry.sweep_extreme ?? '—'}`} style={{ fontSize: 9, fontWeight: 700, padding: '2px 7px', borderRadius: 4, background: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.35)', color: '#F59E0B', letterSpacing: '0.06em', cursor: 'help' }}>
+                  Swept {entry.sweep_type}
+                </span>
+              )}
             </div>
 
             {/* Entry → Exit price */}

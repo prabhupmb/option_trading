@@ -235,6 +235,16 @@ export const PositionCard: React.FC<Props> = ({ pos, bars, tf, onTfChange, isFla
                 </span>
               )}
               <LegacyRuleBadge pos={pos} />
+              {pos.in_killzone && (
+                <span style={{ fontSize: 9, fontWeight: 700, padding: '2px 7px', borderRadius: 4, background: 'rgba(34,197,94,0.12)', border: '1px solid rgba(34,197,94,0.35)', color: C.accentGreen, letterSpacing: '0.06em' }}>
+                  KZ
+                </span>
+              )}
+              {pos.swept_liquidity && (
+                <span title={`Prior-day level ${pos.sweep_level ?? '—'}, extreme ${pos.sweep_extreme ?? '—'}`} style={{ fontSize: 9, fontWeight: 700, padding: '2px 7px', borderRadius: 4, background: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.35)', color: '#F59E0B', letterSpacing: '0.06em', cursor: 'help' }}>
+                  Swept {pos.sweep_type}
+                </span>
+              )}
             </div>
 
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>

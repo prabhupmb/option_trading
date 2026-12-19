@@ -110,6 +110,14 @@ function parseSkipCode(reason: string): string {
   return reason.split(':')[0].trim();
 }
 
+/** Safely convert any value to a renderable string (guards against JSONB objects) */
+function safeStr(v: unknown): string {
+  if (v == null) return '';
+  if (typeof v === 'string') return v;
+  if (typeof v === 'number' || typeof v === 'boolean') return String(v);
+  try { return JSON.stringify(v); } catch { return String(v); }
+}
+
 /* ── Shared style objects ──────────────────────────────────── */
 const card = { background: C.cardBg, border: `1px solid ${C.cardBorder}`, borderRadius: 12, padding: 16 } as const;
 const mono = { fontFamily: 'JetBrains Mono, monospace' } as const;
@@ -333,7 +341,7 @@ const TradeDrawer: React.FC<{ trade: Trade; decision?: Decision; onClose: () => 
           <Row label="P&L %" value={fmtPct(trade.pnl_pct)} color={trade.pnl_pct != null ? (trade.pnl_pct >= 0 ? C.accentGreen : C.accentRed) : undefined} />
           <Row label="Hold Time" value={fmtMins(trade.hold_minutes)} />
           <Row label="Close Reason" value={trade.close_reason || '—'} />
-          <Row label="Regime" value={trade.regime || '—'} color={REGIME_COLORS[trade.regime] || C.textPrimary} />
+          <Row label="Regime" value={safeStr(trade.regime) || '—'} color={REGIME_COLORS[safeStr(trade.regime)] || C.textPrimary} />
         </div>
 
         {/* Order details */}
@@ -542,7 +550,7 @@ const TradesTab: React.FC<{
                   <span style={pill('rgba(239,68,68,0.15)', '#EF4444')}>LIVE</span>
                 ) : null}
                 {isAdmin && <span style={{ marginLeft: 'auto', fontSize: 10, color: C.textMuted }}>{t.user_name}</span>}
-                {t.regime && <span style={{ ...pill('rgba(107,114,128,0.1)', REGIME_COLORS[t.regime] || C.textMuted), marginLeft: isAdmin ? 0 : 'auto' }}>{t.regime}</span>}
+                {t.regime && <span style={{ ...pill('rgba(107,114,128,0.1)', REGIME_COLORS[safeStr(t.regime)] || C.textMuted), marginLeft: isAdmin ? 0 : 'auto' }}>{safeStr(t.regime)}</span>}
               </div>
 
               {/* Price bar */}
@@ -612,7 +620,7 @@ const DecisionsTab: React.FC<{ decisions: Decision[] }> = ({ decisions }) => {
   const topReasons = useMemo(() => {
     const counts = new Map<string, number>();
     decisions.filter(d => d.skip_reason).forEach(d => {
-      const code = parseSkipCode(d.skip_reason!);
+      const code = parseSkipCode(safeStr(d.skip_reason));
       counts.set(code, (counts.get(code) || 0) + 1);
     });
     return Array.from(counts.entries()).sort((a, b) => b[1] - a[1]).slice(0, 8);
@@ -678,8 +686,8 @@ const DecisionsTab: React.FC<{ decisions: Decision[] }> = ({ decisions }) => {
             {/* Run header */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 10, paddingBottom: 8, borderBottom: `1px solid ${C.cardBorder}` }}>
               <span style={{ fontSize: 10, fontWeight: 700, color: C.textMuted, ...mono }}>{fmtET(first.decided_at, true)}</span>
-              {first.regime && <span style={pill('rgba(107,114,128,0.1)', REGIME_COLORS[first.regime] || C.textMuted)}>{first.regime}</span>}
-              {first.regime_summary && <span style={{ fontSize: 10, color: C.textSecondary, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{first.regime_summary}</span>}
+              {first.regime && <span style={pill('rgba(107,114,128,0.1)', REGIME_COLORS[safeStr(first.regime)] || C.textMuted)}>{safeStr(first.regime)}</span>}
+              {first.regime_summary && <span style={{ fontSize: 10, color: C.textSecondary, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{safeStr(first.regime_summary)}</span>}
               <div style={{ display: 'flex', gap: 4 }}>
                 {Object.entries(decCounts).map(([d, c]) => (
                   <span key={d} style={pill(DECISION_COLORS[d]?.bg || C.innerRowBg, DECISION_COLORS[d]?.text || C.textMuted)}>{d.replace('_', ' ')} {c}</span>
@@ -691,8 +699,9 @@ const DecisionsTab: React.FC<{ decisions: Decision[] }> = ({ decisions }) => {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
               {decs.map(d => {
                 const dc = DECISION_COLORS[d.decision];
-                const skipCode = d.skip_reason ? parseSkipCode(d.skip_reason) : null;
-                const skipDetail = d.skip_reason?.includes(':') ? d.skip_reason.split(':').slice(1).join(':').trim() : null;
+                const rawSkip = d.skip_reason ? safeStr(d.skip_reason) : null;
+                const skipCode = rawSkip ? parseSkipCode(rawSkip) : null;
+                const skipDetail = rawSkip?.includes(':') ? rawSkip.split(':').slice(1).join(':').trim() : null;
                 return (
                   <div key={d.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '5px 8px', borderRadius: 6, background: C.innerRowBg, fontSize: 11, flexWrap: 'wrap' }}>
                     <span style={{ fontWeight: 700, color: C.textPrimary, minWidth: 50 }}>{d.symbol}</span>
@@ -732,7 +741,7 @@ const FUNNEL_STAGE_REASONS: Record<string, string[]> = {
 
 const FilteredTab: React.FC<{ filtered: FilteredSkip[]; decisions: Decision[] }> = ({ filtered, decisions }) => {
   // Check for eod_flatten_failed
-  const eodFailures = filtered.filter(f => f.skip_reason === 'eod_flatten_failed');
+  const eodFailures = filtered.filter(f => safeStr(f.skip_reason) === 'eod_flatten_failed');
 
   // Group by run
   const groups = useMemo(() => {
@@ -797,7 +806,7 @@ const FilteredTab: React.FC<{ filtered: FilteredSkip[]; decisions: Decision[] }>
         ];
         let remaining = totalSignals;
         for (const [stageName, reasons] of Object.entries(FUNNEL_STAGE_REASONS)) {
-          const cut = skips.filter(s => reasons.includes(s.skip_reason)).length;
+          const cut = skips.filter(s => reasons.includes(safeStr(s.skip_reason))).length;
           remaining -= cut;
           stages.push({ label: `After ${stageName}`, count: Math.max(0, remaining), color: '#F59E0B' });
         }
@@ -837,7 +846,7 @@ const FilteredTab: React.FC<{ filtered: FilteredSkip[]; decisions: Decision[] }>
                   <span style={pill(s.option_type === 'LONG' ? 'rgba(34,197,94,0.1)' : s.option_type === 'SHORT' ? 'rgba(239,68,68,0.1)' : 'rgba(107,114,128,0.1)', s.option_type === 'LONG' ? C.accentGreen : s.option_type === 'SHORT' ? C.accentRed : C.textMuted)}>
                     {s.option_type}
                   </span>
-                  <span style={{ fontWeight: 700, color: s.skip_reason === 'eod_flatten_failed' ? C.accentRed : '#F59E0B' }}>{getSkipLabel(s.skip_reason)}</span>
+                  <span style={{ fontWeight: 700, color: safeStr(s.skip_reason) === 'eod_flatten_failed' ? C.accentRed : '#F59E0B' }}>{getSkipLabel(safeStr(s.skip_reason))}</span>
                   <span style={{ flex: 1, color: C.textMuted, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{parseRunDetail(s.detail)}</span>
                 </div>
               ))}
