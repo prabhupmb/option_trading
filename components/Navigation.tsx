@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { UserRole, AccessLevel } from '../types';
 
-export type View = 'signals' | 'smart-feed' | 'structure' | 'portfolio' | 'quick-trade' | 'auto-trade' | 'iron-gate' | 'iron-gate-day' | 'ai-hub' | 'chat' | 'watchlist' | 'history' | 'settings' | 'admin' | 'faq' | 'trending' | 'market-news' | 'stage-tracker' | 'lifecycle' | 'india-signals' | 'disclosure' | 'presence' | 'robinhood' | 'pf-home' | 'etf-forecast';
+export type View = 'signals' | 'smart-feed' | 'structure' | 'portfolio' | 'quick-trade' | 'auto-trade' | 'iron-gate' | 'iron-gate-day' | 'ai-hub' | 'chat' | 'watchlist' | 'history' | 'settings' | 'admin' | 'faq' | 'trending' | 'market-news' | 'stage-tracker' | 'lifecycle' | 'india-signals' | 'disclosure' | 'presence' | 'robinhood' | 'pf-home' | 'etf-forecast' | 'ict-gate';
 
 interface NavItem { id: View; label: string; icon: string }
 interface NavGroup { key: string; label: string; icon: string; items: NavItem[]; adminOnly?: boolean }
@@ -30,6 +30,7 @@ const Navigation: React.FC<NavigationProps> = ({ activeView, onNavigate, user, o
         key: 'signals', label: 'Signals', icon: 'candlestick_chart',
         items: [
           { id: 'signals', label: 'Option Feed', icon: 'dashboard' },
+          { id: 'ict-gate', label: 'ICT Gate', icon: 'target' },
           { id: 'smart-feed', label: 'Stock Feed', icon: 'query_stats' },
           { id: 'trending', label: 'Trending', icon: 'trending_up' },
           { id: 'etf-forecast', label: 'ETF Forecast', icon: 'show_chart' },
@@ -74,7 +75,7 @@ const Navigation: React.FC<NavigationProps> = ({ activeView, onNavigate, user, o
 
     // For non-admin, filter out items they shouldn't see
     if (!isAdmin) {
-      const allowed: View[] = ['pf-home', 'signals', 'smart-feed', 'structure', 'lifecycle', 'india-signals', 'portfolio', 'robinhood', 'auto-trade', 'chat', 'settings', 'faq', 'trending', 'market-news', 'etf-forecast'];
+      const allowed: View[] = ['pf-home', 'signals', 'ict-gate', 'smart-feed', 'structure', 'lifecycle', 'india-signals', 'portfolio', 'robinhood', 'auto-trade', 'chat', 'settings', 'faq', 'trending', 'market-news', 'etf-forecast'];
       return base.map(g => ({ ...g, items: g.items.filter(i => allowed.includes(i.id)) })).filter(g => g.items.length > 0);
     }
 

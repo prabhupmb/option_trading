@@ -24,6 +24,7 @@ import IronGateTracker from './components/IronGateTracker';
 import IronGateDayTracker from './components/IronGateDayTracker';
 import IronGateMRDashboard, { type MRDashboardConfig } from './components/IronGateMR';
 import IronGateSwingV3 from './components/IronGateSwingV3';
+import ICTGate from './components/ICTGate';
 import StockGateDayTracker from './components/StockGateDayTracker';
 import StockGateTracker from './components/StockGateTracker';
 import StockDecisionHistory from './components/StockDecisionHistory';
@@ -985,6 +986,10 @@ const App: React.FC = () => {
           ) : currentView === 'etf-forecast' ? (
             <div className="flex-1 overflow-y-auto">
               <ETFForecastDashboard />
+            </div>
+          ) : currentView === 'ict-gate' ? (
+            <div className="flex-1 overflow-y-auto">
+              <ICTGate />
             </div>
           ) : currentView === 'india-signals' ? (
             <div className="flex-1 overflow-y-auto">
