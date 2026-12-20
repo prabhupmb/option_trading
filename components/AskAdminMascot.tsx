@@ -41,7 +41,7 @@ const QUICK_REPLIES = [
 const GREETING: MascotMsg = {
   id: '__greeting',
   role: 'bot',
-  body: "Hi! I'm Karna. Ask me anything about using TradingKarna \u2014 or tap Talk to Prabhu.",
+  body: "Hi! I'm Karna. Ask me anything about using TradingKarna \u2014 or tap Talk to Karna Team.",
   status: 'ANSWERED',
   dm_conversation_id: null,
   created_at: new Date().toISOString(),
@@ -182,7 +182,7 @@ const AskAdminMascot: React.FC = () => {
   /* ── Send message ──────────────────────────────────── */
   const sendMessage = useCallback(async (body: string, forceHandoff = false) => {
     if (!body.trim() && !forceHandoff) return;
-    const finalBody = body.trim() || "I'd like to talk to Prabhu.";
+    const finalBody = body.trim() || "I'd like to talk to the Karna Team.";
     setSending(true);
     setInput('');
 
@@ -438,7 +438,7 @@ const AskAdminMascot: React.FC = () => {
                 className="text-[10px] font-bold text-amber-400/70 hover:text-amber-400 transition-colors disabled:opacity-40 flex items-center gap-1"
               >
                 <span className="material-symbols-outlined text-xs">support_agent</span>
-                Talk to Prabhu
+                Talk to Karna Team
               </button>
               <span className="text-[9px] text-zinc-600">Karna answers app questions only. Not financial advice.</span>
             </div>
@@ -482,7 +482,7 @@ const MessageBubble: React.FC<{
         </div>
         {msg.status === 'HANDED_OFF' && (
           <span className="text-[9px] text-zinc-500 mt-0.5 flex items-center gap-1">
-            Sent to Prabhu <span className="text-emerald-500">&check;</span>
+            Sent to Karna Team <span className="text-emerald-500">&check;</span>
           </span>
         )}
       </div>
@@ -500,7 +500,7 @@ const MessageBubble: React.FC<{
         <KarnaAvatar size={24} />
       )}
       <div className="flex flex-col max-w-[85%]">
-        {isAdmin && <span className="text-[9px] font-bold text-amber-400/70 mb-0.5">Prabhu</span>}
+        {isAdmin && <span className="text-[9px] font-bold text-amber-400/70 mb-0.5">Karna Team</span>}
         <div className={`rounded-2xl rounded-bl-sm px-3.5 py-2 ${isTyping ? 'bg-white/5' : 'bg-[#1a1f2e]'}`}>
           {isTyping ? (
             <p className="text-sm text-zinc-400 italic flex items-center gap-2">
@@ -522,7 +522,7 @@ const MessageBubble: React.FC<{
             className="mt-1.5 self-start text-[10px] font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 rounded-full px-3 py-1 hover:bg-emerald-500/20 transition-colors flex items-center gap-1"
           >
             <span className="material-symbols-outlined text-xs">chat</span>
-            Open chat with Prabhu
+            Open chat with Karna Team
           </button>
         )}
       </div>
