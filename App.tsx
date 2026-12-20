@@ -441,7 +441,7 @@ const App: React.FC = () => {
   const [executingSignal, setExecutingSignal] = useState<OptionSignal | null>(null);
   const [quickTradeSignal, setQuickTradeSignal] = useState<OptionSignal | null>(null);
 
-  const [currentView, setCurrentView] = useState<View>('pf-home');
+  const [currentView, setCurrentView] = useState<View>('karna-picks');
   const [lifecycleSymbol, setLifecycleSymbol] = useState<string | null>(null);
   const [lifecycleFrom, setLifecycleFrom] = useState<View | null>(null);
   const [activeFilter, setActiveFilter] = useState('ALL');
@@ -801,7 +801,7 @@ const App: React.FC = () => {
           />
 
           {currentView === 'pf-home' ? (
-            <PortfolioHome />
+            <PortfolioHome onNavigate={v => setCurrentView(v as View)} />
           ) : currentView === 'signals' ? (
             <div className="flex-1 flex flex-col overflow-hidden">
               {/* ── Sub-tab bar ── */}

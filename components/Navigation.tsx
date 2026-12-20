@@ -30,7 +30,6 @@ const Navigation: React.FC<NavigationProps> = ({ activeView, onNavigate, user, o
         key: 'signals', label: 'Signals', icon: 'candlestick_chart',
         items: [
           { id: 'signals', label: 'Option Feed', icon: 'dashboard' },
-          { id: 'karna-picks', label: 'Karna Picks', icon: 'star' },
           { id: 'ict-gate', label: 'ICT Gate', icon: 'target' },
           { id: 'smart-feed', label: 'Stock Feed', icon: 'query_stats' },
           { id: 'trending', label: 'Trending', icon: 'trending_up' },
@@ -98,16 +97,16 @@ const Navigation: React.FC<NavigationProps> = ({ activeView, onNavigate, user, o
   // Bottom tab bar: 5 most important tabs (flat, no groups)
   const bottomTabItems: NavItem[] = isAdmin
     ? [
+        { id: 'karna-picks', label: 'Picks', icon: 'auto_awesome' },
         { id: 'pf-home', label: 'Portfolio', icon: 'account_balance_wallet' },
         { id: 'signals', label: 'Signals', icon: 'dashboard' },
-        { id: 'smart-feed', label: 'Stocks', icon: 'query_stats' },
         { id: 'chat', label: 'Chat', icon: 'forum' },
         { id: 'admin', label: 'Admin', icon: 'admin_panel_settings' },
       ]
     : [
+        { id: 'karna-picks', label: 'Picks', icon: 'auto_awesome' },
         { id: 'pf-home', label: 'Portfolio', icon: 'account_balance_wallet' },
         { id: 'signals', label: 'Signals', icon: 'dashboard' },
-        { id: 'smart-feed', label: 'Stocks', icon: 'query_stats' },
         { id: 'chat', label: 'Chat', icon: 'forum' },
         { id: 'settings', label: 'Settings', icon: 'settings' },
       ];
@@ -119,8 +118,8 @@ const Navigation: React.FC<NavigationProps> = ({ activeView, onNavigate, user, o
 
   const SidebarContent = () => (
     <>
-      {/* Logo */}
-      <div className="p-6 border-b border-gray-100 dark:border-white/10 flex-shrink-0">
+      {/* Logo — click navigates to Karna Picks (home) */}
+      <div className="p-6 border-b border-gray-100 dark:border-white/10 flex-shrink-0 cursor-pointer" onClick={() => navigate('karna-picks')}>
         <div className="flex items-center gap-3">
           <div className="bg-rh-green p-2 rounded-xl flex items-center justify-center shadow-lg shadow-rh-green/20">
             <span className="material-symbols-outlined text-white text-xl">insights</span>
@@ -146,7 +145,19 @@ const Navigation: React.FC<NavigationProps> = ({ activeView, onNavigate, user, o
 
       {/* Nav Groups */}
       <div className="flex-1 py-4 px-4 flex flex-col gap-1 overflow-y-auto">
-        {/* Portfolio — standalone top item */}
+        {/* Karna Picks — standalone top item (home) */}
+        <button
+          onClick={() => navigate('karna-picks')}
+          className={`flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-150 group text-left mb-1 ${activeView === 'karna-picks'
+            ? 'bg-rh-green/10 text-rh-green font-bold'
+            : 'text-slate-500 dark:text-gray-400 hover:bg-slate-50 dark:hover:bg-white/5 hover:text-slate-900 dark:hover:text-white'}`}
+        >
+          <span className={`material-symbols-outlined text-lg ${activeView === 'karna-picks' ? 'text-rh-green' : 'text-slate-400 dark:text-gray-600'}`}>auto_awesome</span>
+          <span className="text-[11px] font-black uppercase tracking-widest">Karna Picks</span>
+          {activeView === 'karna-picks' && <div className="ml-auto w-1.5 h-1.5 rounded-full bg-rh-green shadow-[0_0_8px_rgba(0,200,5,0.6)]" />}
+        </button>
+
+        {/* Portfolio — standalone second item */}
         <button
           onClick={() => navigate('pf-home')}
           className={`flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-150 group text-left mb-1 ${activeView === 'pf-home'

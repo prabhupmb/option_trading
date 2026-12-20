@@ -603,7 +603,7 @@ const StockDetail: React.FC<{
 // Portfolio Home (main)
 // ═══════════════════════════════════════════════════════════════
 
-const PortfolioHome: React.FC = () => {
+const PortfolioHome: React.FC<{ onNavigate?: (view: string) => void }> = ({ onNavigate }) => {
   // ── data ──
   const [summary, setSummary] = useState<PfSummary|null>(null);
   const [positions, setPositions] = useState<PfPosition[]>([]);
@@ -900,6 +900,12 @@ const PortfolioHome: React.FC = () => {
                   className="px-6 py-2.5 rounded-xl bg-rh-green text-white text-sm font-bold hover:bg-rh-green/90 transition-colors inline-flex items-center gap-1.5">
                   <span className="material-symbols-outlined text-sm">add</span> Add stock
                 </button>
+                {onNavigate && (
+                  <button onClick={() => onNavigate('karna-picks')}
+                    className="block mx-auto mt-3 text-xs font-bold text-rh-green hover:text-rh-green/80 transition-colors">
+                    Browse Karna Picks →
+                  </button>
+                )}
               </div>
             ) : (
               <div className="space-y-0.5">
