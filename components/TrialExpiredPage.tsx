@@ -28,7 +28,7 @@ const PLAN = {
     'Auto-trade eligibility',
     'Cancel anytime',
   ],
-  stripeLink: 'https://buy.stripe.com/PASTE_LINK_HERE',
+  stripeLink: (import.meta.env.VITE_STRIPE_PAYMENT_LINK as string) || 'https://buy.stripe.com/6oU6oz48i0AZ8Oo2qyb3q00',
 };
 
 /* ── Upgrade request interface ───────────────── */
