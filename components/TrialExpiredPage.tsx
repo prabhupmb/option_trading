@@ -17,36 +17,19 @@ const C = {
 } as const;
 
 /* ── Plan config ─────────────────────────────── */
-const PLANS = [
-  {
-    key: 'monthly',
-    label: 'Monthly',
-    price: '$29',
-    period: '/month',
-    features: [
-      'AI forecasts for all Karna Picks',
-      'Real-time signal feed & alerts',
-      'Dip-buy & target levels',
-      'Full portfolio tracker',
-    ],
-    stripeLink: 'https://buy.stripe.com/test_MONTHLY',
-    badge: null as string | null,
-  },
-  {
-    key: 'yearly',
-    label: 'Yearly',
-    price: '$199',
-    period: '/year',
-    features: [
-      'Everything in Monthly',
-      'Save $149/year vs monthly',
-      'Priority support from admin',
-      'Early access to new features',
-    ],
-    stripeLink: 'https://buy.stripe.com/test_YEARLY',
-    badge: 'Best value',
-  },
-];
+const PLAN = {
+  key: 'monthly',
+  label: 'TradingKarna Pro',
+  price: '$15',
+  period: '/month',
+  features: [
+    'Full Signal Feed access',
+    'All scanners & screens',
+    'Auto-trade eligibility',
+    'Cancel anytime',
+  ],
+  stripeLink: 'https://buy.stripe.com/PASTE_LINK_HERE',
+};
 
 /* ── Upgrade request interface ───────────────── */
 interface UpgradeReq {
@@ -91,7 +74,7 @@ const TrialExpiredPage: React.FC<Props> = ({ onSignOut, userEmail, userId, fullN
   const [sendError, setSendError] = useState('');
   const [editingNote, setEditingNote] = useState(false);
   const [noteText, setNoteText] = useState('');
-  const [selectedPlan, setSelectedPlan] = useState<string | null>(null);
+  const selectedPlan = PLAN.key;
 
   /* ── Fetch latest request ──────────────────── */
   const fetchRequest = useCallback(async () => {
@@ -189,9 +172,8 @@ const TrialExpiredPage: React.FC<Props> = ({ onSignOut, userEmail, userId, fullN
   };
 
   /* ── Open Stripe checkout ──────────────────── */
-  const openStripe = (plan: typeof PLANS[number]) => {
-    setSelectedPlan(plan.key);
-    const url = new URL(plan.stripeLink);
+  const openStripe = () => {
+    const url = new URL(PLAN.stripeLink);
     if (userId) url.searchParams.set('client_reference_id', userId);
     if (userEmail) url.searchParams.set('prefilled_email', userEmail);
     window.open(url.toString(), '_blank');
@@ -231,55 +213,43 @@ const TrialExpiredPage: React.FC<Props> = ({ onSignOut, userEmail, userId, fullN
           </p>
         </div>
 
-        {/* ── 2. Plan cards ──────────────────────── */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16 }}>
-          {PLANS.map(plan => (
-            <div key={plan.key} style={{
-              background: C.cardBg,
-              border: `1px solid ${plan.badge ? 'rgba(34,197,94,0.4)' : C.cardBorder}`,
-              borderRadius: 14, padding: '24px 20px',
-              display: 'flex', flexDirection: 'column', gap: 16, position: 'relative',
-            }}>
-              {plan.badge && (
-                <span style={{
-                  position: 'absolute', top: -10, right: 16, fontSize: 9, fontWeight: 800,
-                  padding: '3px 10px', borderRadius: 20,
-                  background: 'rgba(34,197,94,0.15)', border: '1px solid rgba(34,197,94,0.4)',
-                  color: C.accentGreen, textTransform: 'uppercase', letterSpacing: '0.08em',
-                }}>{plan.badge}</span>
-              )}
-              <div>
-                <div style={{ fontSize: 12, fontWeight: 700, color: C.textSecondary, textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 8 }}>
-                  {plan.label}
-                </div>
-                <div style={{ display: 'flex', alignItems: 'baseline', gap: 4 }}>
-                  <span style={{ fontSize: 36, fontWeight: 900, fontFamily: 'JetBrains Mono, monospace', color: C.textPrimary }}>
-                    {plan.price}
-                  </span>
-                  <span style={{ fontSize: 13, color: C.textMuted }}>{plan.period}</span>
-                </div>
-              </div>
-              <ul style={{ margin: 0, padding: '0 0 0 16px', display: 'flex', flexDirection: 'column', gap: 8, flex: 1 }}>
-                {plan.features.map(f => (
-                  <li key={f} style={{ fontSize: 12, color: C.textSecondary, lineHeight: 1.4 }}>{f}</li>
-                ))}
-              </ul>
-              <button
-                onClick={() => openStripe(plan)}
-                style={{
-                  width: '100%', padding: '12px 0', borderRadius: 10, border: 'none', cursor: 'pointer',
-                  background: plan.badge ? C.accentGreen : C.innerRowBg,
-                  color: plan.badge ? '#000' : C.textPrimary,
-                  fontSize: 13, fontWeight: 800, letterSpacing: '0.03em',
-                  transition: 'opacity 0.15s',
-                }}
-                onMouseEnter={e => (e.currentTarget.style.opacity = '0.85')}
-                onMouseLeave={e => (e.currentTarget.style.opacity = '1')}
-              >
-                Upgrade now
-              </button>
+        {/* ── 2. Plan card ────────────────────────── */}
+        <div style={{
+          background: C.cardBg, border: `1px solid ${C.cardBorder}`,
+          borderRadius: 14, padding: '24px 20px',
+          display: 'flex', flexDirection: 'column', gap: 16,
+        }}>
+          <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+            <div style={{ fontSize: 14, fontWeight: 800, color: C.textPrimary, letterSpacing: '-0.01em' }}>
+              {PLAN.label}
             </div>
-          ))}
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: 4 }}>
+              <span style={{ fontSize: 32, fontWeight: 900, fontFamily: 'JetBrains Mono, monospace', color: C.textPrimary }}>
+                {PLAN.price}
+              </span>
+              <span style={{ fontSize: 13, color: C.textMuted }}>{PLAN.period}</span>
+            </div>
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 20px' }}>
+            {PLAN.features.map(f => (
+              <span key={f} style={{ fontSize: 12, color: C.textSecondary, display: 'flex', alignItems: 'center', gap: 6 }}>
+                <span style={{ color: C.accentGreen, fontSize: 14 }}>{'\u2713'}</span>{f}
+              </span>
+            ))}
+          </div>
+          <button
+            onClick={openStripe}
+            style={{
+              width: '100%', padding: '14px 0', borderRadius: 10, border: 'none', cursor: 'pointer',
+              background: C.accentGreen, color: '#000',
+              fontSize: 14, fontWeight: 800, letterSpacing: '0.02em',
+              transition: 'opacity 0.15s',
+            }}
+            onMouseEnter={e => (e.currentTarget.style.opacity = '0.85')}
+            onMouseLeave={e => (e.currentTarget.style.opacity = '1')}
+          >
+            Upgrade — $15/month
+          </button>
         </div>
 
         {/* ── 3. Divider ─────────────────────────── */}
