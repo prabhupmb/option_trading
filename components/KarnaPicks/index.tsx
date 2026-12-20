@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { supabase } from '../../services/supabase';
 import { useAuth } from '../../services/useAuth';
 
@@ -7,6 +7,7 @@ const C = {
   pageBg: '#0D1414',
   cardBg: '#131C1C',
   cardBorder: '#1F2A2A',
+  cardBorderHover: '#2A3838',
   innerRowBg: '#182222',
   textPrimary: '#E0F0E0',
   textSecondary: '#7A8C8C',
@@ -70,6 +71,12 @@ interface Pick {
   dip_in_zone: boolean | null;
   dip_zone_lo: number | null;
   dip_zone_hi: number | null;
+  fc_pivot: number | null;
+  fc_r1: number | null;
+  fc_r2: number | null;
+  fc_s1: number | null;
+  fc_s2: number | null;
+  pivot_zone: 'ABOVE_R2' | 'R1_R2' | 'PIVOT_R1' | 'S1_PIVOT' | 'S2_S1' | 'BELOW_S2' | null;
 }
 
 interface TrackRecord {
@@ -131,6 +138,11 @@ function normalizePick(raw: any): Pick {
     fc_range_hit_rate_pct: pf(raw.fc_range_hit_rate_pct),
     dip_zone_lo: pf(raw.dip_zone_lo),
     dip_zone_hi: pf(raw.dip_zone_hi),
+    fc_pivot: pf(raw.fc_pivot),
+    fc_r1: pf(raw.fc_r1),
+    fc_r2: pf(raw.fc_r2),
+    fc_s1: pf(raw.fc_s1),
+    fc_s2: pf(raw.fc_s2),
     sort_order: pf(raw.sort_order),
   };
 }
@@ -147,6 +159,188 @@ const Badge: React.FC<{ text: string; bg: string; border: string; color: string;
     {text}
   </span>
 );
+
+/* ── InfoTip (matches ETF Forecast style) ──────── */
+const InfoTip: React.FC<{ text: string }> = ({ text }) => {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLSpanElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handler = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, [open]);
+
+  return (
+    <span
+      ref={ref}
+      style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}
+      onMouseEnter={() => setOpen(true)}
+      onMouseLeave={() => setOpen(false)}
+    >
+      <span
+        onClick={(e) => { e.stopPropagation(); setOpen(!open); }}
+        style={{
+          cursor: 'pointer', fontSize: 11, color: C.textMuted, marginLeft: 4,
+          userSelect: 'none', opacity: 0.7, verticalAlign: 'middle',
+        }}
+      >
+        {'\u24D8'}
+      </span>
+      {open && (
+        <div style={{
+          position: 'absolute', bottom: '100%', left: '50%', transform: 'translateX(-50%)',
+          background: '#1a2828', border: `1px solid ${C.cardBorderHover}`, borderRadius: 8,
+          padding: '8px 12px', fontSize: 11, color: C.textSecondary, lineHeight: 1.5,
+          width: 260, zIndex: 20, boxShadow: '0 4px 16px rgba(0,0,0,0.6)',
+          marginBottom: 6, pointerEvents: 'auto', fontWeight: 400, fontStyle: 'normal',
+          textTransform: 'none', letterSpacing: 'normal',
+        }}>
+          {text}
+        </div>
+      )}
+    </span>
+  );
+};
+
+/* ── Plain-English reason builder ─────────────── */
+function buildPlainReason(p: Pick): string {
+  const parts: string[] = [];
+  const bias = (p.fc_bias || '').toUpperCase();
+  const date = p.fc_target_date || 'next session';
+
+  if (bias === 'BULLISH') parts.push(`Leaning up for ${date}.`);
+  else if (bias === 'BEARISH') parts.push(`Leaning down for ${date}.`);
+  else parts.push(`No clear direction for ${date}.`);
+
+  if (p.fc_expected_low != null && p.fc_expected_high != null) {
+    parts.push(`Expected range $${fmt(p.fc_expected_low)}\u2013$${fmt(p.fc_expected_high)}.`);
+  }
+
+  if (p.fc_low_edge) {
+    parts.push('This kind of setup has been close to a coin flip for this stock, so treat it lightly.');
+  }
+
+  if ((p.fc_n_graded ?? 0) > 0) {
+    parts.push(`Right ${p.fc_hits ?? 0} of ${p.fc_n_graded} times so far.`);
+  }
+
+  return parts.join(' ');
+}
+
+/* ── Guide Panel (matches ETF Forecast style) ──── */
+const GUIDE_KEY_KP = 'tk_karna_picks_guide_closed';
+
+const GuidePanel: React.FC = () => {
+  const [open, setOpen] = useState(() => {
+    try { return localStorage.getItem(GUIDE_KEY_KP) !== 'true'; }
+    catch { return true; }
+  });
+
+  const toggle = () => {
+    const next = !open;
+    setOpen(next);
+    try {
+      if (!next) localStorage.setItem(GUIDE_KEY_KP, 'true');
+      else localStorage.removeItem(GUIDE_KEY_KP);
+    } catch { /* ignore */ }
+  };
+
+  const items = [
+    { icon: '\uD83C\uDFAF', text: 'Each card shows a next-session AI forecast: bullish, bearish, or neutral, made after the previous close.' },
+    { icon: '\uD83D\uDCCA', text: 'Confidence %: how often similar setups moved the predicted way. Under ~52% is "low edge" \u2014 treat the direction as a coin flip.' },
+    { icon: '\uD83D\uDCCF', text: 'Range: where the price will most likely trade next session, based on recent volatility.' },
+    { icon: '\uD83D\uDD3B', text: 'D1/D2: dip-buy levels where buyers have stepped in before. T1/T2: upside targets if the move continues.' },
+    { icon: '\u2696\uFE0F', text: 'Pivots (S2/S1/P/R1/R2): day-trading levels for the next session. S = support, R = resistance.' },
+    { icon: '\u2705', text: 'x/y correct: each forecast is scored after the day closes \u2014 misses are counted too.' },
+  ];
+
+  return (
+    <div style={{
+      background: C.cardBg, border: `1px solid ${C.cardBorder}`, borderRadius: 12,
+      overflow: 'hidden',
+    }}>
+      <button
+        onClick={toggle}
+        style={{
+          width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+          padding: '12px 16px', background: 'none', border: 'none', cursor: 'pointer', color: C.textSecondary,
+        }}
+      >
+        <span style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+          How to read this screen
+        </span>
+        <span style={{ fontSize: 14, transform: open ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform 0.2s' }}>
+          {'\u25BC'}
+        </span>
+      </button>
+      {open && (
+        <div style={{ padding: '0 16px 14px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {items.map((item, i) => (
+            <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 12, color: C.textSecondary, lineHeight: 1.5 }}>
+              <span style={{ flexShrink: 0, fontSize: 14 }}>{item.icon}</span>
+              <span>{item.text}</span>
+            </div>
+          ))}
+          <div style={{ fontSize: 11, color: C.textMuted, fontStyle: 'italic', marginTop: 4, paddingLeft: 22 }}>
+            Forecasts are statistics, not advice. The hit rates show how far to trust them.
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+/* ── Pivot Row ─────────────────────────────────── */
+const PIVOT_ZONES = ['BELOW_S2', 'S2_S1', 'S1_PIVOT', 'PIVOT_R1', 'R1_R2', 'ABOVE_R2'] as const;
+
+const PivotRow: React.FC<{ p: Pick }> = ({ p }) => {
+  if (p.fc_pivot == null) return null;
+
+  const levels = [
+    { code: 'S2', val: p.fc_s2, color: '#F87171' },
+    { code: 'S1', val: p.fc_s1, color: '#F87171' },
+    { code: 'PIVOT', val: p.fc_pivot, color: C.textPrimary },
+    { code: 'R1', val: p.fc_r1, color: '#4ADE80' },
+    { code: 'R2', val: p.fc_r2, color: '#4ADE80' },
+  ];
+
+  // Map pivot_zone to marker slot (0=left of S2, 1=between S2–S1, ... 5=right of R2)
+  const zoneIdx = p.pivot_zone ? PIVOT_ZONES.indexOf(p.pivot_zone) : -1;
+
+  const items: React.ReactNode[] = [];
+  for (let i = 0; i < levels.length; i++) {
+    // Marker before this cell: slot 0 = before S2 (i=0), slot 1 = between S2 & S1 (i=1), etc.
+    if (zoneIdx === i) {
+      items.push(<div key="m" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end', flexShrink: 0, padding: '0 1px' }}><span style={{ color: C.accentYellow, fontSize: 8, lineHeight: 1 }}>▲</span><span style={{ fontSize: 7, color: C.accentYellow, fontWeight: 700, fontFamily: 'JetBrains Mono, monospace' }}>price</span></div>);
+    }
+    const lv = levels[i];
+    items.push(
+      <div key={lv.code} style={{ flex: 1, textAlign: 'center', minWidth: 0 }}>
+        <div style={{ fontSize: 8, fontWeight: 700, color: C.textMuted, textTransform: 'uppercase', letterSpacing: '0.06em', lineHeight: 1, marginBottom: 2 }}>{lv.code}</div>
+        <div style={{ fontSize: 10, fontWeight: 700, fontFamily: 'JetBrains Mono, monospace', color: lv.color, lineHeight: 1 }}>{lv.val != null ? fmt(lv.val) : '—'}</div>
+      </div>
+    );
+  }
+  // Marker after R2 (slot 5)
+  if (zoneIdx === 5) {
+    items.push(<div key="m" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end', flexShrink: 0, padding: '0 1px' }}><span style={{ color: C.accentYellow, fontSize: 8, lineHeight: 1 }}>▲</span><span style={{ fontSize: 7, color: C.accentYellow, fontWeight: 700, fontFamily: 'JetBrains Mono, monospace' }}>price</span></div>);
+  }
+
+  return (
+    <div>
+      <div style={{ display: 'flex', alignItems: 'center', fontSize: 9, color: C.textMuted, marginBottom: 4 }}>
+        Pivots{p.fc_target_date ? ` · ${p.fc_target_date}` : ''}<InfoTip text="Day-trading levels for the next session. S = support, R = resistance." />
+      </div>
+      <div style={{ display: 'flex', alignItems: 'flex-end', gap: 2, padding: '6px 8px', borderRadius: 6, background: C.innerRowBg }}>
+        {items}
+      </div>
+    </div>
+  );
+};
 
 /* ── Levels Bar ────────────────────────────────── */
 const LevelsBar: React.FC<{ p: Pick }> = ({ p }) => {
@@ -166,7 +360,13 @@ const LevelsBar: React.FC<{ p: Pick }> = ({ p }) => {
   const pct = (v: number) => ((v - min) / range) * 100;
 
   return (
-    <div style={{ position: 'relative', height: 28, background: C.innerRowBg, borderRadius: 6, overflow: 'visible', marginTop: 4 }}>
+    <>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 9, color: C.textMuted }}>
+      <span style={{ display: 'inline-flex', alignItems: 'center' }}>D1/D2<InfoTip text="Dip-buy levels: prices where buyers have stepped in before." /></span>
+      <span>·</span>
+      <span style={{ display: 'inline-flex', alignItems: 'center' }}>T1/T2<InfoTip text="Upside targets if the move continues." /></span>
+    </div>
+    <div style={{ position: 'relative', height: 28, background: C.innerRowBg, borderRadius: 6, overflow: 'visible', marginTop: 2 }}>
       {/* Bar fill from dip_buy_2 to target_2 */}
       <div style={{ position: 'absolute', top: 10, left: 0, right: 0, height: 4, background: C.cardBorder, borderRadius: 2 }} />
       {/* Level markers */}
@@ -184,6 +384,7 @@ const LevelsBar: React.FC<{ p: Pick }> = ({ p }) => {
         </div>
       )}
     </div>
+    </>
   );
 };
 
@@ -210,25 +411,23 @@ const ForecastBlock: React.FC<{ p: Pick }> = ({ p }) => {
         <span style={{ fontSize: 13, fontWeight: 800, color: biasColor }}>{bias}</span>
         {p.fc_strength && <span style={{ fontSize: 10, fontWeight: 600, color: C.textSecondary }}>{p.fc_strength}</span>}
         {p.fc_confidence_pct != null && (
-          <span style={{ fontSize: 10, fontWeight: 700, fontFamily: 'JetBrains Mono, monospace', color: C.textPrimary }}>{fmt(p.fc_confidence_pct, 0)}%</span>
+          <span style={{ fontSize: 10, fontWeight: 700, fontFamily: 'JetBrains Mono, monospace', color: C.textPrimary, display: 'inline-flex', alignItems: 'center' }}>{fmt(p.fc_confidence_pct, 0)}%<InfoTip text="How often similar past setups went the predicted way." /></span>
         )}
         {p.fc_low_edge && (
-          <span style={{ fontSize: 8, fontWeight: 700, padding: '1px 5px', borderRadius: 3, background: 'rgba(107,114,128,0.15)', border: '1px solid rgba(107,114,128,0.25)', color: '#6B7280' }}>low edge</span>
+          <span style={{ fontSize: 8, fontWeight: 700, padding: '1px 5px', borderRadius: 3, background: 'rgba(107,114,128,0.15)', border: '1px solid rgba(107,114,128,0.25)', color: '#6B7280', display: 'inline-flex', alignItems: 'center', gap: 2 }}>low edge<InfoTip text="Past results for this setup are close to 50/50." /></span>
         )}
       </div>
       {(p.fc_expected_low != null || p.fc_expected_high != null) && (
         <div style={{ fontSize: 11, color: C.textSecondary, marginBottom: 4 }}>
-          Range <span style={{ fontWeight: 700, fontFamily: 'JetBrains Mono, monospace', color: C.textPrimary }}>{fmtDollar(p.fc_expected_low)}–{fmtDollar(p.fc_expected_high)}</span>
+          Range <span style={{ fontWeight: 700, fontFamily: 'JetBrains Mono, monospace', color: C.textPrimary }}>{fmtDollar(p.fc_expected_low)}–{fmtDollar(p.fc_expected_high)}</span><InfoTip text="Where the price will most likely trade next session." />
         </div>
       )}
-      {p.fc_summary && (
-        <div style={{ fontSize: 10, color: C.textMuted, lineHeight: 1.4, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
-          {p.fc_summary}
-        </div>
-      )}
+      <div style={{ fontSize: 10, color: C.textMuted, lineHeight: 1.4 }}>
+        {buildPlainReason(p)}
+      </div>
       {(p.fc_n_graded ?? 0) > 0 && (
-        <div style={{ fontSize: 9, color: C.textMuted, marginTop: 4, fontFamily: 'JetBrains Mono, monospace' }}>
-          {p.fc_hits ?? 0}/{p.fc_n_graded} correct
+        <div style={{ fontSize: 9, color: C.textMuted, marginTop: 4, fontFamily: 'JetBrains Mono, monospace', display: 'flex', alignItems: 'center' }}>
+          {p.fc_hits ?? 0}/{p.fc_n_graded} correct<InfoTip text="Each forecast is scored after the day closes, misses included." />
         </div>
       )}
     </div>
@@ -295,6 +494,9 @@ const PickCard: React.FC<CardProps> = ({ pick: p, follow, onFollow, onUnfollow, 
 
       {/* AI Forecast */}
       <ForecastBlock p={p} />
+
+      {/* Pivot points */}
+      <PivotRow p={p} />
 
       {/* Levels bar */}
       <LevelsBar p={p} />
@@ -576,8 +778,8 @@ const KarnaPicks: React.FC = () => {
               </div>
               <h1 style={{ margin: 0, fontSize: 20, fontWeight: 900, color: C.textPrimary, letterSpacing: '-0.02em' }}>Karna Picks</h1>
               {trackRecord && trackRecord.n_graded > 0 && (
-                <span style={{ fontSize: 10, fontWeight: 700, padding: '3px 10px', borderRadius: 20, background: 'rgba(34,197,94,0.1)', border: '1px solid rgba(34,197,94,0.3)', color: C.accentGreen, fontFamily: 'JetBrains Mono, monospace' }}>
-                  Forecast record: {trackRecord.hits}/{trackRecord.n_graded} ({fmt(trackRecord.hit_rate_pct, 0)}%)
+                <span style={{ fontSize: 10, fontWeight: 700, padding: '3px 10px', borderRadius: 20, background: 'rgba(34,197,94,0.1)', border: '1px solid rgba(34,197,94,0.3)', color: C.accentGreen, fontFamily: 'JetBrains Mono, monospace', display: 'inline-flex', alignItems: 'center' }}>
+                  Forecast record: {trackRecord.hits}/{trackRecord.n_graded} ({fmt(trackRecord.hit_rate_pct, 0)}%)<InfoTip text="Each forecast is scored after the day closes, misses included." />
                 </span>
               )}
             </div>
@@ -600,6 +802,9 @@ const KarnaPicks: React.FC = () => {
             </button>
           </div>
         </div>
+
+        {/* ── Guide ────────────────────────────── */}
+        <GuidePanel />
 
         {/* ── Filter chips ─────────────────────── */}
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
