@@ -156,6 +156,13 @@ const AskAdminMascot: React.FC = () => {
   /* ── Auto-scroll on new messages ──────────────────── */
   useEffect(() => { scrollBottom(); }, [messages, scrollBottom]);
 
+  /* ── Listen for external open event (e.g. trial expired page) */
+  useEffect(() => {
+    const handler = () => setOpen(true);
+    window.addEventListener('open-ask-admin', handler);
+    return () => window.removeEventListener('open-ask-admin', handler);
+  }, []);
+
   /* ── Focus input when panel opens ─────────────────── */
   useEffect(() => {
     if (open) {

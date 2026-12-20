@@ -758,7 +758,12 @@ const App: React.FC = () => {
 
   // Trial Expired
   if (verificationStatus === 'trial_expired') {
-    return <TrialExpiredPage onSignOut={signOut} userEmail={verificationData.email || user?.email || undefined} userId={user?.id} fullName={user?.user_metadata?.full_name} />;
+    return (
+      <DMProvider userId={user?.id}>
+        <TrialExpiredPage onSignOut={signOut} userEmail={verificationData.email || user?.email || undefined} userId={user?.id} fullName={user?.user_metadata?.full_name} />
+        <AskAdminMascot />
+      </DMProvider>
+    );
   }
 
   // Disclaimer gate — block entire app until accepted
