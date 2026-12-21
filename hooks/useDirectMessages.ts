@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { supabase } from '../services/supabase';
+import { playSound } from '../lib/notificationSounds';
 
 // ─── Types ───────────────────────────────────────────────────
 
@@ -53,6 +54,61 @@ export function useDirectMessages(userId: string | undefined) {
 
   const totalUnread = inbox.reduce((sum, r) => sum + r.unread_count, 0);
 
+  // ─── DM sound throttle (1.5s) ─────────────────────────
+  const lastDmSoundRef = useRef(0);
+  const DM_SOUND_GAP = 1500;
+
+  const maybePlayDmSound = useCallback(() => {
+    if (localStorage.getItem('tk_sound_muted') === '1') return;
+    if (Date.now() - lastDmSoundRef.current < DM_SOUND_GAP) return;
+    lastDmSoundRef.current = Date.now();
+    playSound('DM');
+  }, []);
+
+  // ─── Title flash for unread DMs when tab hidden ───────
+  const originalTitleRef = useRef(document.title);
+  const hiddenUnreadRef = useRef(0);
+
+  useEffect(() => {
+    // Capture the base title once
+    if (!document.hidden) originalTitleRef.current = document.title.replace(/^\(\d+\)\s/, '');
+  }, []);
+
+  useEffect(() => {
+    const onVisibility = () => {
+      if (!document.hidden) {
+        hiddenUnreadRef.current = 0;
+        document.title = originalTitleRef.current;
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, []);
+
+  const bumpTitleUnread = useCallback(() => {
+    hiddenUnreadRef.current += 1;
+    document.title = `(${hiddenUnreadRef.current}) ${originalTitleRef.current}`;
+  }, []);
+
+  // ─── Browser notification helper ──────────────────────
+  const openThreadRef = useRef<(id: string) => void>(() => {});
+
+  const fireBrowserNotification = useCallback((senderName: string, body: string, conversationId: string) => {
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    try {
+      const n = new Notification(`${senderName} · TradingKarna`, {
+        body: body.length > 80 ? body.slice(0, 80) + '...' : body,
+        icon: '/favicon.ico',
+      });
+      n.onclick = () => {
+        window.focus();
+        setDrawerOpen(true);
+        openThreadRef.current(conversationId);
+        n.close();
+      };
+    } catch {}
+  }, [setDrawerOpen]);
+
   // ─── Fetch inbox ────────────────────────────────────────
   const fetchInbox = useCallback(async () => {
     if (!userId) return;
@@ -92,6 +148,8 @@ export function useDirectMessages(userId: string | undefined) {
       r.conversation_id === conversationId ? { ...r, unread_count: 0 } : r
     ));
   }, []);
+
+  openThreadRef.current = openThread;
 
   // ─── Load older messages ────────────────────────────────
   const loadOlder = useCallback(async () => {
@@ -205,8 +263,19 @@ export function useDirectMessages(userId: string | undefined) {
         table: 'dm_messages',
       }, (payload) => {
         const msg = payload.new as DmMessage;
+        const isOwn = msg.sender_id === userId;
+        const isThreadOpen = msg.conversation_id === openConvRef.current;
+        const tabHidden = document.visibilityState === 'hidden';
 
-        if (msg.conversation_id === openConvRef.current) {
+        // Helper: resolve sender name from inbox
+        const getSenderName = (rows: InboxRow[]) => {
+          const row = rows.find(r => r.conversation_id === msg.conversation_id);
+          if (!row) return 'Someone';
+          const name = row.other_email.split('@')[0];
+          return name.charAt(0).toUpperCase() + name.slice(1);
+        };
+
+        if (isThreadOpen) {
           // Thread is open — append (dedupe optimistic)
           setThread(prev => {
             // Check if we already have a temp row with the same body from the same sender
@@ -229,42 +298,56 @@ export function useDirectMessages(userId: string | undefined) {
           });
 
           // Mark read if the message is from someone else
-          if (msg.sender_id !== userId) {
+          if (!isOwn) {
             supabase.rpc('dm_mark_read', { p_conversation: msg.conversation_id });
+          }
+
+          // Sound + notification only when tab is hidden (user not looking at thread)
+          if (!isOwn && tabHidden) {
+            maybePlayDmSound();
+            bumpTitleUnread();
+            setInbox(prev => {
+              fireBrowserNotification(getSenderName(prev), msg.body, msg.conversation_id);
+              return prev;
+            });
           }
         } else {
           // Thread not open — refresh inbox and show toast
           fetchInbox();
 
-          if (msg.sender_id !== userId && drawerOpenRef.current) {
+          // Play sound for all incoming DMs when thread is not open
+          if (!isOwn) {
+            maybePlayDmSound();
+            if (tabHidden) {
+              bumpTitleUnread();
+            }
+          }
+
+          if (!isOwn && drawerOpenRef.current) {
             // Find name from inbox
             setInbox(prev => {
-              const row = prev.find(r => r.conversation_id === msg.conversation_id);
-              if (row) {
-                const name = row.other_email.split('@')[0];
-                setToast({
-                  id: msg.id,
-                  name: name.charAt(0).toUpperCase() + name.slice(1),
-                  preview: msg.body.length > 60 ? msg.body.slice(0, 60) + '...' : msg.body,
-                  conversationId: msg.conversation_id,
-                });
-              }
+              const name = getSenderName(prev);
+              setToast({
+                id: msg.id,
+                name,
+                preview: msg.body.length > 60 ? msg.body.slice(0, 60) + '...' : msg.body,
+                conversationId: msg.conversation_id,
+              });
+              if (tabHidden) fireBrowserNotification(name, msg.body, msg.conversation_id);
               return prev;
             });
-          } else if (msg.sender_id !== userId) {
+          } else if (!isOwn) {
             // Drawer closed — still show toast
             fetchInbox().then(() => {
               setInbox(prev => {
-                const row = prev.find(r => r.conversation_id === msg.conversation_id);
-                if (row) {
-                  const name = row.other_email.split('@')[0];
-                  setToast({
-                    id: msg.id,
-                    name: name.charAt(0).toUpperCase() + name.slice(1),
-                    preview: msg.body.length > 60 ? msg.body.slice(0, 60) + '...' : msg.body,
-                    conversationId: msg.conversation_id,
-                  });
-                }
+                const name = getSenderName(prev);
+                setToast({
+                  id: msg.id,
+                  name,
+                  preview: msg.body.length > 60 ? msg.body.slice(0, 60) + '...' : msg.body,
+                  conversationId: msg.conversation_id,
+                });
+                if (tabHidden) fireBrowserNotification(name, msg.body, msg.conversation_id);
                 return prev;
               });
             });

@@ -1,10 +1,13 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useDM } from './DMProvider';
 import InboxList from './InboxList';
 import ThreadView from './ThreadView';
 
 const MessagesDrawer: React.FC = () => {
   const { drawerOpen, setDrawerOpen, openConversationId, closeThread, toast, dismissToast, openThread, error, clearError } = useDM();
+  const [notifPerm, setNotifPerm] = useState<NotificationPermission>(
+    typeof Notification !== 'undefined' ? Notification.permission : 'default'
+  );
 
   // Close on Escape
   useEffect(() => {
@@ -84,7 +87,22 @@ const MessagesDrawer: React.FC = () => {
         {/* Drawer header (inbox view only) */}
         {!openConversationId && (
           <div className="flex items-center justify-between px-4 pt-4 pb-3 border-b border-white/5 flex-shrink-0">
-            <h3 className="text-xs font-black uppercase tracking-widest text-zinc-200">Messages</h3>
+            <div className="flex items-center gap-3">
+              <h3 className="text-xs font-black uppercase tracking-widest text-zinc-200">Messages</h3>
+              {notifPerm === 'default' && (
+                <button
+                  onClick={() => {
+                    if (typeof Notification !== 'undefined') {
+                      Notification.requestPermission().then(p => setNotifPerm(p));
+                    }
+                  }}
+                  className="text-[10px] text-emerald-400 hover:text-emerald-300 font-semibold transition-colors flex items-center gap-1"
+                >
+                  <span className="material-symbols-outlined text-xs">notifications</span>
+                  Enable notifications
+                </button>
+              )}
+            </div>
             <button
               onClick={() => setDrawerOpen(false)}
               className="text-zinc-500 hover:text-zinc-300 transition-colors"

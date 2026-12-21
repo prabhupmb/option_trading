@@ -82,11 +82,33 @@ function playChime() {
   });
 }
 
-export type SoundKind = 'CHAT' | 'MENTION' | 'ANNOUNCEMENT' | 'CRITICAL';
+// DM: short two-note pop (distinct from group CHAT)
+function playDM() {
+  if (!canPlay()) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  lastPlayedAt = Date.now();
+  [520, 780].forEach((freq, i) => {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.type = 'sine';
+    const t = ctx.currentTime + i * 0.09;
+    osc.frequency.setValueAtTime(freq, t);
+    gain.gain.setValueAtTime(0.18, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
+    osc.start(t);
+    osc.stop(t + 0.1);
+  });
+}
+
+export type SoundKind = 'CHAT' | 'MENTION' | 'ANNOUNCEMENT' | 'CRITICAL' | 'DM';
 
 export function playSound(kind: SoundKind) {
   switch (kind) {
     case 'CHAT': playChat(); break;
+    case 'DM': playDM(); break;
     case 'MENTION': playMention(); break;
     case 'ANNOUNCEMENT':
     case 'CRITICAL': playChime(); break;
