@@ -55,6 +55,7 @@ export interface UserProfile {
   role: UserRole;
   access_level: AccessLevel;
   is_active: boolean;
+  auto_trade_allowed?: boolean;
   created_at?: string;
 }
 

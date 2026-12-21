@@ -280,7 +280,10 @@ const OptionsPanel: React.FC<{ userId: string }> = ({ userId }) => {
         setSaving(true);
         try {
             const { error } = await supabase.from('auto_trade_settings').upsert(payload(), { onConflict: 'user_id' });
-            if (error) throw error;
+            if (error) {
+                if (error.message?.includes('AUTO_TRADE_NOT_APPROVED')) { showToast('Auto-trade not approved. Contact admin.', 'error'); return; }
+                throw error;
+            }
             showToast('Option auto-trade settings saved', 'success');
         } catch { showToast('Failed to save settings', 'error'); } finally { setSaving(false); }
     };
@@ -293,7 +296,8 @@ const OptionsPanel: React.FC<{ userId: string }> = ({ userId }) => {
             return;
         }
         setEnabled(false);
-        supabase.from('auto_trade_settings').upsert({ ...payload(), enabled: false }, { onConflict: 'user_id' }).then(() => { });
+        const { error } = await supabase.from('auto_trade_settings').upsert({ ...payload(), enabled: false }, { onConflict: 'user_id' });
+        if (error?.message?.includes('AUTO_TRADE_NOT_APPROVED')) { setEnabled(true); showToast('Auto-trade not approved. Contact admin.', 'error'); }
     };
 
     const confirmSummary = [
@@ -312,7 +316,7 @@ const OptionsPanel: React.FC<{ userId: string }> = ({ userId }) => {
         <div>
             {toast && <Toast msg={toast.msg} type={toast.type} />}
             {showConfirm && <ConfirmModal title="ENABLE OPTION AUTO-TRADE" summary={confirmSummary}
-                onConfirm={() => { setEnabled(true); setShowConfirm(false); supabase.from('auto_trade_settings').upsert({ ...payload(), enabled: true }, { onConflict: 'user_id' }).then(() => { }); }}
+                onConfirm={async () => { setEnabled(true); setShowConfirm(false); const { error } = await supabase.from('auto_trade_settings').upsert({ ...payload(), enabled: true }, { onConflict: 'user_id' }); if (error?.message?.includes('AUTO_TRADE_NOT_APPROVED')) { setEnabled(false); showToast('Auto-trade not approved. Contact admin.', 'error'); } }}
                 onCancel={() => setShowConfirm(false)} />}
 
             <BrokerStatus connected={brokerConnected} brokerName={broker} loading={brokerLoading} />
@@ -522,7 +526,10 @@ const StockPanel: React.FC<{ userId: string }> = ({ userId }) => {
         setSaving(true);
         try {
             const { error } = await supabase.from('stock_auto_trade_settings').upsert(payload(), { onConflict: 'user_id' });
-            if (error) throw error;
+            if (error) {
+                if (error.message?.includes('AUTO_TRADE_NOT_APPROVED')) { showToast('Auto-trade not approved. Contact admin.', 'error'); return; }
+                throw error;
+            }
             showToast('Stock auto-trade settings saved', 'success');
         } catch { showToast('Failed to save settings', 'error'); } finally { setSaving(false); }
     };
@@ -534,7 +541,8 @@ const StockPanel: React.FC<{ userId: string }> = ({ userId }) => {
             setShowConfirm(true); return;
         }
         setEnabled(false);
-        supabase.from('stock_auto_trade_settings').upsert({ ...payload(), enabled: false }, { onConflict: 'user_id' }).then(() => { });
+        const { error } = await supabase.from('stock_auto_trade_settings').upsert({ ...payload(), enabled: false }, { onConflict: 'user_id' });
+        if (error?.message?.includes('AUTO_TRADE_NOT_APPROVED')) { setEnabled(true); showToast('Auto-trade not approved. Contact admin.', 'error'); }
     };
 
     const confirmSummary = [
@@ -553,7 +561,7 @@ const StockPanel: React.FC<{ userId: string }> = ({ userId }) => {
         <div>
             {toast && <Toast msg={toast.msg} type={toast.type} />}
             {showConfirm && <ConfirmModal title="ENABLE STOCK AUTO-TRADE" summary={confirmSummary}
-                onConfirm={() => { setEnabled(true); setShowConfirm(false); supabase.from('stock_auto_trade_settings').upsert({ ...payload(), enabled: true }, { onConflict: 'user_id' }).then(() => { }); }}
+                onConfirm={async () => { setEnabled(true); setShowConfirm(false); const { error } = await supabase.from('stock_auto_trade_settings').upsert({ ...payload(), enabled: true }, { onConflict: 'user_id' }); if (error?.message?.includes('AUTO_TRADE_NOT_APPROVED')) { setEnabled(false); showToast('Auto-trade not approved. Contact admin.', 'error'); } }}
                 onCancel={() => setShowConfirm(false)} />}
 
             <BrokerStatus connected={brokerConnected} brokerName="alpaca" loading={brokerLoading} />
@@ -930,7 +938,10 @@ const IndiaPanel: React.FC<{ userId: string }> = ({ userId }) => {
                     max_open_trades:   parseInt(maxTrades)  || INDIA_DEF.max_open_trades,
                     updated_at:        new Date().toISOString(),
                 }, { onConflict: 'user_id' });
-            if (error) throw error;
+            if (error) {
+                if (error.message?.includes('AUTO_TRADE_NOT_APPROVED')) { showToast('Auto-trade not approved. Contact admin.', 'error'); return; }
+                throw error;
+            }
             showToast('India auto-trade settings saved', 'success');
         } catch { showToast('Failed to save settings', 'error'); } finally { setSaving(false); }
     };
@@ -1028,9 +1039,27 @@ const IndiaPanel: React.FC<{ userId: string }> = ({ userId }) => {
 
 type Tab = 'options' | 'stock' | 'india' | 'admin';
 
-interface AutoTradePageProps { userId: string; isAdmin?: boolean; }
+interface AutoTradePageProps { userId: string; isAdmin?: boolean; autoTradeAllowed?: boolean; }
 
-const AutoTradePage: React.FC<AutoTradePageProps> = ({ userId, isAdmin = false }) => {
+/* ─── LOCKED CARD ──────────────────────────────────────── */
+const AutoTradeLockedCard: React.FC = () => (
+    <div style={{ ...CARD, textAlign: 'center', padding: '48px 24px', border: `1px solid ${C.amberBdr}`, background: C.amberBg }}>
+        <div style={{ fontSize: 40, marginBottom: 12 }}>🔒</div>
+        <div style={{ fontSize: 16, fontWeight: 800, color: C.amber, fontFamily: MONO, marginBottom: 8 }}>AUTO-TRADE LOCKED</div>
+        <p style={{ fontSize: 12, color: C.textSec, fontFamily: SANS, lineHeight: 1.7, maxWidth: 360, margin: '0 auto 20px' }}>
+            Auto-trading requires admin approval. Contact the Karna Team to unlock this feature for your account.
+        </p>
+        <a href="mailto:tradingkarna.ai@gmail.com" style={{
+            display: 'inline-flex', alignItems: 'center', gap: 6, padding: '10px 20px', borderRadius: 8,
+            background: C.amber, color: '#000', fontSize: 11, fontWeight: 800, fontFamily: MONO,
+            textDecoration: 'none', letterSpacing: '0.04em', textTransform: 'uppercase',
+        }}>
+            REQUEST ACCESS
+        </a>
+    </div>
+);
+
+const AutoTradePage: React.FC<AutoTradePageProps> = ({ userId, isAdmin = false, autoTradeAllowed = false }) => {
     const [activeTab, setActiveTab] = useState<Tab>('options');
 
     const tabs: { id: Tab; label: string; sub: string; color: string; adminOnly?: boolean }[] = [
@@ -1039,6 +1068,9 @@ const AutoTradePage: React.FC<AutoTradePageProps> = ({ userId, isAdmin = false }
         { id: 'india',   label: 'INDIA AUTO-TRADE',   sub: 'NSE · Zerodha · GTT OCO',             color: C.green },
         ...(isAdmin ? [{ id: 'admin' as Tab, label: 'ADMIN PANEL', sub: 'Manage all users', color: C.amber, adminOnly: true }] : []),
     ];
+
+    // Non-admin tabs are gated by autoTradeAllowed
+    const isGated = !autoTradeAllowed && activeTab !== 'admin';
 
     return (
         <div style={{ flex: 1, overflowY: 'auto', background: C.bg, minHeight: '100vh' }}>
@@ -1066,10 +1098,16 @@ const AutoTradePage: React.FC<AutoTradePageProps> = ({ userId, isAdmin = false }
                     })}
                 </div>
 
-                {activeTab === 'options' && <OptionsPanel userId={userId} />}
-                {activeTab === 'stock'   && <StockPanel   userId={userId} />}
-                {activeTab === 'india'   && <IndiaPanel   userId={userId} />}
-                {activeTab === 'admin'   && isAdmin && <AdminPanel />}
+                {isGated ? (
+                    <AutoTradeLockedCard />
+                ) : (
+                    <>
+                        {activeTab === 'options' && <OptionsPanel userId={userId} />}
+                        {activeTab === 'stock'   && <StockPanel   userId={userId} />}
+                        {activeTab === 'india'   && <IndiaPanel   userId={userId} />}
+                        {activeTab === 'admin'   && isAdmin && <AdminPanel />}
+                    </>
+                )}
             </div>
         </div>
     );

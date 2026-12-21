@@ -411,7 +411,7 @@ const ResetPasswordView: React.FC<{ onDone: () => void; onSignOut: () => void }>
 };
 
 const App: React.FC = () => {
-  const { user, session, loading: authLoading, isAuthenticated, verificationStatus, verificationData, signInWithGoogle, signOut, role, accessLevel, trialDaysLeft, isTrialUser, isPasswordRecovery, clearPasswordRecovery } = useAuth();
+  const { user, session, loading: authLoading, isAuthenticated, verificationStatus, verificationData, signInWithGoogle, signOut, role, accessLevel, trialDaysLeft, isTrialUser, isPasswordRecovery, clearPasswordRecovery, autoTradeAllowed } = useAuth();
   const [showRegister, setShowRegister] = useState(false);
 
   // Disclaimer gate
@@ -967,7 +967,7 @@ const App: React.FC = () => {
               <QuickTradePage />
             </div>
           ) : currentView === 'auto-trade' ? (
-            <AutoTradePage userId={user?.id || ''} isAdmin={role === 'admin'} />
+            <AutoTradePage userId={user?.id || ''} isAdmin={role === 'admin'} autoTradeAllowed={autoTradeAllowed} />
           ) : currentView === 'settings' ? (
             <div className="flex-1 overflow-y-auto">
               <UserProfilePage />

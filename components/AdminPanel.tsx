@@ -723,6 +723,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ currentUser }) => {
                                         <th className="p-6">Role</th>
                                         <th className="p-6">Access Level</th>
                                         <th className="p-6 text-center">Status</th>
+                                        <th className="p-6 text-center">Auto-Trade</th>
                                         <th className="p-6 text-right">Actions</th>
                                     </tr>
                                 </thead>
@@ -764,6 +765,14 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ currentUser }) => {
                                                         className={`w-10 h-6 rounded-full relative transition-colors duration-300 ${user.is_active ? 'bg-rh-green' : 'bg-slate-300 dark:bg-white/20'}`}
                                                     >
                                                         <div className={`absolute top-1 left-1 w-4 h-4 rounded-full bg-white shadow-sm transition-transform duration-300 ${user.is_active ? 'translate-x-4' : ''}`}></div>
+                                                    </button>
+                                                </td>
+                                                <td className="p-6 text-center">
+                                                    <button
+                                                        onClick={() => { setEditingUser(user); setPendingChange({ field: 'auto_trade_allowed' as keyof UserProfile, value: !(user as any).auto_trade_allowed }); setShowConfirm(true); setActionReason(''); }}
+                                                        className={`w-10 h-6 rounded-full relative transition-colors duration-300 ${(user as any).auto_trade_allowed ? 'bg-purple-500' : 'bg-slate-300 dark:bg-white/20'}`}
+                                                    >
+                                                        <div className={`absolute top-1 left-1 w-4 h-4 rounded-full bg-white shadow-sm transition-transform duration-300 ${(user as any).auto_trade_allowed ? 'translate-x-4' : ''}`}></div>
                                                     </button>
                                                 </td>
                                                 <td className="p-6 text-right">
@@ -844,6 +853,21 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ currentUser }) => {
                                             }`}
                                     >
                                         {editingUser.is_active ? 'Active' : 'Inactive'}
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div>
+                                <label className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-2 block">Auto-Trade Approved?</label>
+                                <div className="flex items-center gap-3">
+                                    <button
+                                        onClick={() => confirmChange('auto_trade_allowed' as keyof UserProfile, !(editingUser as any).auto_trade_allowed)}
+                                        className={`px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wide border transition-all ${(editingUser as any).auto_trade_allowed
+                                            ? 'bg-purple-500 text-white border-purple-500'
+                                            : 'bg-transparent text-slate-400 border-white/10 hover:border-white/30'
+                                            }`}
+                                    >
+                                        {(editingUser as any).auto_trade_allowed ? 'Approved' : 'Not Approved'}
                                     </button>
                                 </div>
                             </div>

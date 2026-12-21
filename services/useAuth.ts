@@ -33,6 +33,7 @@ export interface AuthState {
     trialDaysLeft?: number;
     isTrialUser: boolean;
     dbUserId?: string;
+    autoTradeAllowed: boolean;
 }
 
 export function useAuth() {
@@ -53,6 +54,7 @@ export function useAuth() {
     const [trialDaysLeft, setTrialDaysLeft] = useState<number | undefined>();
     const [isTrialUser, setIsTrialUser] = useState(false);
     const [dbUserId, setDbUserId] = useState<string | undefined>();
+    const [autoTradeAllowed, setAutoTradeAllowed] = useState(false);
 
     // --- Password recovery flag ---
     const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
@@ -192,6 +194,7 @@ export function useAuth() {
             setIsTrialUser(trialEligible);
             setTrialDaysLeft(daysLeft);
             setDbUserId(profileData.id);
+            setAutoTradeAllowed(!!profileData.auto_trade_allowed || userRole === 'admin');
             setVerificationStatus(trialExpired ? 'trial_expired' : 'allowed');
             setVerificationData({
                 email: profileData.email,
@@ -208,6 +211,24 @@ export function useAuth() {
         return () => { ignore = true; };
     }, [userId]);
 
+    // --- Realtime: listen to user's own row for auto_trade_allowed changes ---
+    useEffect(() => {
+        if (!dbUserId) return;
+        const channel = supabase
+            .channel(`user-self-${dbUserId}`)
+            .on('postgres_changes', {
+                event: 'UPDATE',
+                schema: 'public',
+                table: 'users',
+                filter: `id=eq.${dbUserId}`,
+            }, (payload) => {
+                const row = payload.new as any;
+                setAutoTradeAllowed(!!row.auto_trade_allowed || role === 'admin');
+            })
+            .subscribe();
+        return () => { supabase.removeChannel(channel); };
+    }, [dbUserId, role]);
+
     // --- Reset on sign-out ---
     useEffect(() => {
         if (authReady && !session) {
@@ -220,6 +241,7 @@ export function useAuth() {
             setTrialDaysLeft(undefined);
             setIsTrialUser(false);
             setDbUserId(undefined);
+            setAutoTradeAllowed(false);
         }
     }, [authReady, session]);
 
@@ -258,6 +280,7 @@ export function useAuth() {
         trialDaysLeft,
         isTrialUser,
         dbUserId,
+        autoTradeAllowed,
         isPasswordRecovery,
         signInWithGoogle,
         signOut,
