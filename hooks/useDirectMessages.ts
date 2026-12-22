@@ -85,6 +85,23 @@ export function useDirectMessages(userId: string | undefined) {
     return () => document.removeEventListener('visibilitychange', onVisibility);
   }, []);
 
+  // ─── Mark read when tab regains focus with conversation open ──
+  const markConversationReadRef = useRef<(id: string) => void>(() => {});
+
+  useEffect(() => {
+    const onFocusMarkRead = () => {
+      if (document.hidden) return;
+      const convId = openConvRef.current;
+      if (convId) markConversationReadRef.current(convId);
+    };
+    document.addEventListener('visibilitychange', onFocusMarkRead);
+    window.addEventListener('focus', onFocusMarkRead);
+    return () => {
+      document.removeEventListener('visibilitychange', onFocusMarkRead);
+      window.removeEventListener('focus', onFocusMarkRead);
+    };
+  }, []);
+
   const bumpTitleUnread = useCallback(() => {
     hiddenUnreadRef.current += 1;
     document.title = `(${hiddenUnreadRef.current}) ${originalTitleRef.current}`;
@@ -120,6 +137,22 @@ export function useDirectMessages(userId: string | undefined) {
     setInbox((data as InboxRow[]) || []);
   }, [userId]);
 
+  // ─── Mark conversation read (shared helper) ───────────
+  const markConversationRead = useCallback(async (conversationId: string) => {
+    // Optimistic: zero out badge immediately
+    setInbox(prev => prev.map(r =>
+      r.conversation_id === conversationId ? { ...r, unread_count: 0 } : r
+    ));
+    const { error: err } = await supabase.rpc('dm_mark_read', { p_conversation: conversationId });
+    if (err) {
+      console.error('[DM] dm_mark_read failed for conversation', conversationId, err.message);
+    }
+    // Refetch inbox so badge state is authoritative from server
+    await fetchInbox();
+  }, [fetchInbox]);
+
+  markConversationReadRef.current = markConversationRead;
+
   // ─── Open conversation ──────────────────────────────────
   const openThread = useCallback(async (conversationId: string) => {
     setOpenConversationId(conversationId);
@@ -143,11 +176,8 @@ export function useDirectMessages(userId: string | undefined) {
     setThreadLoading(false);
 
     // Mark read
-    supabase.rpc('dm_mark_read', { p_conversation: conversationId });
-    setInbox(prev => prev.map(r =>
-      r.conversation_id === conversationId ? { ...r, unread_count: 0 } : r
-    ));
-  }, []);
+    markConversationRead(conversationId);
+  }, [markConversationRead]);
 
   openThreadRef.current = openThread;
 
@@ -297,9 +327,9 @@ export function useDirectMessages(userId: string | undefined) {
             return [...prev, msg];
           });
 
-          // Mark read if the message is from someone else
-          if (!isOwn) {
-            supabase.rpc('dm_mark_read', { p_conversation: msg.conversation_id });
+          // Mark read if the message is from someone else and tab is visible
+          if (!isOwn && !tabHidden) {
+            markConversationReadRef.current(msg.conversation_id);
           }
 
           // Sound + notification only when tab is hidden (user not looking at thread)
