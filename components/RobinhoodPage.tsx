@@ -24,6 +24,12 @@ interface RhPosition {
   unrealized_pnl: number | null; unrealized_pnl_pct: number | null; day_pnl: number | null;
   delta: number | null; implied_volatility: number | null;
   quote_time: string | null; opened_at: string | null; synced_at: string;
+  next_label: 'TREND UP' | 'MIXED' | 'TREND DOWN' | 'DIP SETUP' | 'AT EXIT' | 'NO DATA' | null;
+  next_note: string | null;
+  decide_price: number | null;
+  trend_symbol: string | null;
+  exit_price: number | null;
+  label_updated_at: string | null;
 }
 
 interface RhOrderLeg {
@@ -125,6 +131,18 @@ const stateColor = (s: string) => {
   if (s === 'cancelled') return 'bg-slate-500/15 text-slate-400 border-slate-500/30';
   if (s === 'rejected' || s === 'failed') return 'bg-red-500/15 text-red-400 border-red-500/30';
   return 'bg-slate-500/15 text-slate-400 border-slate-500/30';
+};
+
+const nextLabelColor = (label: string | null) => {
+  switch (label) {
+    case 'TREND UP': return 'bg-green-500/15 text-green-400 border-green-500/30';
+    case 'MIXED': return 'bg-amber-500/15 text-amber-400 border-amber-500/30';
+    case 'TREND DOWN': return 'bg-red-500/15 text-red-400 border-red-500/30';
+    case 'DIP SETUP': return 'bg-blue-500/15 text-blue-400 border-blue-500/30';
+    case 'AT EXIT': return 'bg-red-500 text-white border-red-600';
+    case 'NO DATA': return 'bg-slate-500/15 text-slate-400 border-slate-500/30';
+    default: return '';
+  }
 };
 
 const OPEN_STATES = ['confirmed', 'queued', 'unconfirmed', 'partially_filled'];
@@ -371,7 +389,10 @@ const RobinhoodPage: React.FC = () => {
       const field = posSort;
       const av = (a as any)[field];
       const bv = (b as any)[field];
-      if (typeof av === 'string' && typeof bv === 'string') cmp = av.localeCompare(bv);
+      if (av == null && bv == null) cmp = 0;
+      else if (av == null) cmp = 1;
+      else if (bv == null) cmp = -1;
+      else if (typeof av === 'string' && typeof bv === 'string') cmp = av.localeCompare(bv);
       else cmp = (av ?? 0) - (bv ?? 0);
       return posSortDir === 'asc' ? cmp : -cmp;
     });
@@ -436,6 +457,13 @@ const RobinhoodPage: React.FC = () => {
     }
     return { color: 'bg-slate-500/15 text-slate-400', label: 'Unknown', tooltip: '' };
   }, [syncLog]);
+
+  // ── Refetch positions (after exit price save/clear) ──
+  const refetchPositions = useCallback(async () => {
+    if (!dbUserId) return;
+    const { data } = await supabase.from('rh_positions').select('*').eq('user_id', dbUserId);
+    if (data) setPositions(data);
+  }, [dbUserId]);
 
   // ── Render ──
   if (!dbUserId) {
@@ -548,6 +576,8 @@ const RobinhoodPage: React.FC = () => {
             handlePosSort={handlePosSort}
             flashKeys={flashKeys}
             loading={loadingPositions}
+            dbUserId={dbUserId}
+            onRefetchPositions={refetchPositions}
           />
         ) : (
           <OrdersSection
@@ -595,6 +625,75 @@ const SummaryCard: React.FC<{ label: string; value: string; sub?: string; valueC
   </div>
 );
 
+// ─── Exit Price Cell ─────────────────────────────────────────────
+
+const ExitPriceCell: React.FC<{
+  symbol: string; exitPrice: number | null; dbUserId: string; onRefetch: () => void;
+}> = ({ symbol, exitPrice, dbUserId, onRefetch }) => {
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(exitPrice != null ? exitPrice.toString() : '');
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState('');
+
+  const handleSave = async () => {
+    const num = parseFloat(value);
+    if (isNaN(num) || num <= 0) { setErr('> 0'); return; }
+    setSaving(true); setErr('');
+    const { error } = await supabase
+      .from('rh_exit_prices')
+      .upsert({ user_id: dbUserId, symbol, exit_price: num, updated_at: new Date().toISOString() }, { onConflict: 'user_id,symbol' });
+    setSaving(false);
+    if (error) { setErr(error.message); return; }
+    setEditing(false);
+    onRefetch();
+  };
+
+  const handleClear = async () => {
+    setSaving(true); setErr('');
+    const { error } = await supabase
+      .from('rh_exit_prices')
+      .delete()
+      .eq('user_id', dbUserId)
+      .eq('symbol', symbol);
+    setSaving(false);
+    if (error) { setErr(error.message); return; }
+    setEditing(false); setValue('');
+    onRefetch();
+  };
+
+  if (!editing) {
+    return exitPrice != null ? (
+      <span
+        className="text-[10px] text-slate-400 font-mono cursor-pointer hover:text-white transition-colors"
+        onClick={() => { setValue(exitPrice.toString()); setEditing(true); }}
+      >
+        Exit {fmtCur(exitPrice)}
+      </span>
+    ) : (
+      <button className="text-[10px] text-slate-500 hover:text-rh-green transition-colors" onClick={() => setEditing(true)}>
+        Set exit
+      </button>
+    );
+  }
+
+  return (
+    <div className="flex items-center gap-1 mt-0.5" onClick={e => e.stopPropagation()}>
+      <input
+        type="number" value={value} onChange={e => setValue(e.target.value)}
+        placeholder="Price" step="0.01" min="0.01" autoFocus
+        onKeyDown={e => { if (e.key === 'Enter') handleSave(); if (e.key === 'Escape') setEditing(false); }}
+        className="w-16 bg-white/[0.03] border border-white/5 rounded px-1.5 py-0.5 text-[10px] text-white font-mono focus:outline-none focus:border-rh-green/40"
+      />
+      <button onClick={handleSave} disabled={saving} className="text-[10px] text-rh-green hover:text-green-300 font-bold disabled:opacity-50">Save</button>
+      {exitPrice != null && (
+        <button onClick={handleClear} disabled={saving} className="text-[10px] text-red-400 hover:text-red-300 font-bold disabled:opacity-50">Clear</button>
+      )}
+      <button onClick={() => setEditing(false)} className="text-[10px] text-slate-500 hover:text-slate-300">✕</button>
+      {err && <span className="text-[10px] text-red-400">{err}</span>}
+    </div>
+  );
+};
+
 // ─── Positions Section ──────────────────────────────────────────
 
 const PositionsSection: React.FC<{
@@ -608,7 +707,9 @@ const PositionsSection: React.FC<{
   handlePosSort: (field: string) => void;
   flashKeys: Set<string>;
   loading: boolean;
-}> = ({ positions, posTab, setPosTab, posSearch, setPosSearch, posSort, posSortDir, handlePosSort, flashKeys, loading }) => (
+  dbUserId: string;
+  onRefetchPositions: () => void;
+}> = ({ positions, posTab, setPosTab, posSearch, setPosSearch, posSort, posSortDir, handlePosSort, flashKeys, loading, dbUserId, onRefetchPositions }) => (
   <div className="p-6">
     {/* Sub-tabs + Search */}
     <div className="flex flex-wrap items-center gap-3 mb-4">
@@ -654,6 +755,7 @@ const PositionsSection: React.FC<{
           <thead>
             <tr className="border-b border-white/5">
               <SortHeader label="Symbol" field="symbol" current={posSort} dir={posSortDir} onSort={handlePosSort} />
+              <SortHeader label="Next" field="next_label" current={posSort} dir={posSortDir} onSort={handlePosSort} className="min-w-[220px]" />
               <SortHeader label="Qty" field="quantity" current={posSort} dir={posSortDir} onSort={handlePosSort} />
               <SortHeader label="Avg Cost" field="avg_price" current={posSort} dir={posSortDir} onSort={handlePosSort} />
               <SortHeader label="Last" field="last_price" current={posSort} dir={posSortDir} onSort={handlePosSort} />
@@ -666,6 +768,23 @@ const PositionsSection: React.FC<{
             {positions.map(p => (
               <tr key={p.position_key} className="border-b border-white/[0.03] hover:bg-white/[0.02] transition-colors">
                 <td className="px-3 py-2.5 font-bold text-white">{p.symbol}</td>
+                <td className="px-3 py-2.5 min-w-[220px]">
+                  <div>
+                    {p.next_label ? (
+                      <span className={`inline-block px-2 py-0.5 rounded border text-[10px] font-bold uppercase ${nextLabelColor(p.next_label)}`}>
+                        {p.next_label}
+                      </span>
+                    ) : (
+                      <span className="text-[10px] text-slate-500">—</span>
+                    )}
+                    {p.next_note && (
+                      <div className="text-[10px] text-slate-400 mt-0.5 leading-tight">{p.next_note}</div>
+                    )}
+                    <div className="mt-0.5">
+                      <ExitPriceCell symbol={p.symbol} exitPrice={p.exit_price ?? null} dbUserId={dbUserId} onRefetch={onRefetchPositions} />
+                    </div>
+                  </div>
+                </td>
                 <td className="px-3 py-2.5 font-mono text-slate-300">{p.quantity}</td>
                 <td className="px-3 py-2.5 font-mono text-slate-300">{fmtCur(p.avg_price)}</td>
                 <td className={`px-3 py-2.5 font-mono text-slate-300 transition-colors duration-300 ${flashKeys.has(p.position_key) ? 'bg-rh-green/20 text-rh-green' : ''}`}>
@@ -683,6 +802,7 @@ const PositionsSection: React.FC<{
             ))}
           </tbody>
         </table>
+        <p className="text-[10px] text-slate-500 mt-3 px-3">Labels follow fixed trend rules. They are not financial advice.</p>
       </div>
     ) : (
       <div className="overflow-x-auto">
