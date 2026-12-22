@@ -33,6 +33,8 @@ interface Pick {
   prev_close: number | null;
   change_pct: number | null;
   price_stale: boolean | null;
+  price_is_live: boolean | null;
+  price_as_of: string | null;
   levels_updated_at: string | null;
   dip_buy_1: number | null;
   dip_buy_2: number | null;
@@ -145,6 +147,36 @@ function normalizePick(raw: any): Pick {
     fc_s2: pf(raw.fc_s2),
     sort_order: pf(raw.sort_order),
   };
+}
+
+/* ── Market / time helpers ────────────────────── */
+function isMarketOpen(): boolean {
+  const now = new Date();
+  const et = new Date(now.toLocaleString('en-US', { timeZone: 'America/New_York' }));
+  const day = et.getDay();
+  if (day === 0 || day === 6) return false;
+  const mins = et.getHours() * 60 + et.getMinutes();
+  return mins >= 570 && mins < 960;
+}
+
+function relativeTime(iso: string): string {
+  const diff = Date.now() - new Date(iso).getTime();
+  const mins = Math.floor(diff / 60000);
+  if (mins < 1) return 'just now';
+  if (mins < 60) return `${mins} min ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  return `${Math.floor(hrs / 24)}d ago`;
+}
+
+function formatTimeLocal(iso: string): string {
+  return new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+}
+
+function isPriceDelayed(priceAsOf: string | null, priceIsLive: boolean | null): boolean {
+  if (!priceIsLive || !priceAsOf) return false;
+  if (!isMarketOpen()) return false;
+  return Date.now() - new Date(priceAsOf).getTime() > 15 * 60 * 1000;
 }
 
 /* ── Category Badge ────────────────────────────── */
@@ -471,6 +503,7 @@ const PickCard: React.FC<CardProps> = ({ pick: p, follow, onFollow, onUnfollow, 
   const changePct = p.change_pct ?? 0;
   const isUp = changePct >= 0;
   const zone = p.level_zone;
+  const delayed = isPriceDelayed(p.price_as_of, p.price_is_live);
   const borderColor = zone === 'AT_DIP_2' ? 'rgba(239,68,68,0.4)' : zone === 'AT_DIP_1' ? 'rgba(245,158,11,0.4)' : zone === 'AT_TARGET' ? 'rgba(34,197,94,0.4)' : C.cardBorder;
 
   return (
@@ -483,12 +516,17 @@ const PickCard: React.FC<CardProps> = ({ pick: p, follow, onFollow, onUnfollow, 
         {zone === 'AT_DIP_1' && <Badge text="DIP 1 Zone" bg="rgba(245,158,11,0.12)" border="rgba(245,158,11,0.35)" color={C.amber} />}
         {zone === 'AT_DIP_2' && <Badge text="DIP 2 Zone" bg="rgba(239,68,68,0.12)" border="rgba(239,68,68,0.35)" color={C.accentRed} />}
         {zone === 'AT_TARGET' && <Badge text="At Target" bg="rgba(34,197,94,0.12)" border="rgba(34,197,94,0.35)" color={C.accentGreen} />}
-        <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'baseline', gap: 6 }}>
+        <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'baseline', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
           {p.price != null && <span style={{ fontSize: 18, fontWeight: 900, fontFamily: 'JetBrains Mono, monospace', color: C.textPrimary }}>{fmtDollar(p.price)}</span>}
-          <span style={{ fontSize: 12, fontWeight: 700, fontFamily: 'JetBrains Mono, monospace', color: isUp ? C.accentGreen : C.accentRed }}>
+          <span title={p.price_is_live ? 'vs yesterday\u2019s close' : undefined} style={{ fontSize: 12, fontWeight: 700, fontFamily: 'JetBrains Mono, monospace', color: isUp ? C.accentGreen : C.accentRed }}>
             {isUp ? '+' : ''}{fmt(changePct)}%
           </span>
           {p.price_stale && <span style={{ fontSize: 8, fontWeight: 700, padding: '1px 4px', borderRadius: 3, background: 'rgba(107,114,128,0.15)', color: '#6B7280' }}>stale</span>}
+          {p.price_as_of && (
+            <span title={delayed ? 'Delayed \u2014 price is older than 15 minutes' : undefined} style={{ fontSize: 9, color: delayed ? C.amber : C.textMuted, fontFamily: 'JetBrains Mono, monospace' }}>
+              as of {formatTimeLocal(p.price_as_of)}
+            </span>
+          )}
         </div>
       </div>
 
@@ -650,32 +688,62 @@ const KarnaPicks: React.FC = () => {
   const [filter, setFilter] = useState<Filter>('ALL');
   const [sortKey, setSortKey] = useState<SortKey>('admin');
   const [addModal, setAddModal] = useState<{ symbol: string; price: number | null } | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   /* ── Fetch ──────────────────────────────────── */
-  const fetchAll = useCallback(async () => {
+  const fetchAll = useCallback(async (): Promise<boolean> => {
     const [picksRes, trRes, followsRes] = await Promise.all([
       supabase.from('admin_picks_board').select('*').order('sort_order', { nullsFirst: false }),
       supabase.from('admin_picks_track_record').select('*').single(),
       userId ? supabase.from('admin_pick_follows').select('symbol, alert_dip_1, alert_dip_2').eq('user_id', userId) : Promise.resolve({ data: [], error: null }),
     ]);
-    if (picksRes.error) { setError(picksRes.error.message); }
-    else { setPicks((picksRes.data || []).map(normalizePick)); setError(null); }
+    if (picksRes.error) { setError(picksRes.error.message); setLoading(false); return false; }
+    setPicks((picksRes.data || []).map(normalizePick)); setError(null);
     if (trRes.data && !trRes.error) setTrackRecord(trRes.data as TrackRecord);
     if (followsRes.data) setFollows((followsRes.data || []) as Follow[]);
     setLoading(false);
+    return true;
   }, [userId]);
 
-  useEffect(() => {
-    fetchAll();
-    const iv = setInterval(fetchAll, 60_000);
-    return () => clearInterval(iv);
+  const handleRefresh = useCallback(async () => {
+    setRefreshing(true);
+    const ok = await fetchAll();
+    if (!ok) setToastMsg('Refresh failed — check connection');
+    setRefreshing(false);
   }, [fetchAll]);
 
+  // Initial fetch
+  useEffect(() => { fetchAll(); }, [fetchAll]);
+
+  // Smart auto-refresh: every 60s when tab visible + market open; refetch on tab regain
   useEffect(() => {
-    const h = () => fetchAll();
-    window.addEventListener('focus', h);
-    return () => window.removeEventListener('focus', h);
+    let iv: ReturnType<typeof setInterval> | null = null;
+    const start = () => { stop(); iv = setInterval(() => { if (!document.hidden && isMarketOpen()) fetchAll(); }, 60_000); };
+    const stop = () => { if (iv) { clearInterval(iv); iv = null; } };
+    const onVis = () => { if (!document.hidden) { fetchAll(); start(); } else { stop(); } };
+    start();
+    document.addEventListener('visibilitychange', onVis);
+    return () => { stop(); document.removeEventListener('visibilitychange', onVis); };
   }, [fetchAll]);
+
+  // Auto-dismiss toast
+  useEffect(() => {
+    if (!toastMsg) return;
+    const t = setTimeout(() => setToastMsg(null), 4000);
+    return () => clearTimeout(t);
+  }, [toastMsg]);
+
+  // Derived: price freshness
+  const newestPriceAsOf = useMemo(() => {
+    const dates = picks.map(p => p.price_as_of).filter(Boolean) as string[];
+    return dates.length > 0 ? dates.reduce((a, b) => a > b ? a : b) : null;
+  }, [picks]);
+  const anyLive = useMemo(() => picks.some(p => p.price_is_live), [picks]);
+
+  // Re-render relative time every 30s
+  const [, setTick] = useState(0);
+  useEffect(() => { const iv = setInterval(() => setTick(t => t + 1), 30_000); return () => clearInterval(iv); }, []);
 
   /* ── Follow / Unfollow ─────────────────────── */
   const handleFollow = async (symbol: string) => {
@@ -787,8 +855,23 @@ const KarnaPicks: React.FC = () => {
             <p style={{ margin: '4px 0 0', fontSize: 9, color: C.textMuted, fontStyle: 'italic' }}>Educational only — not investment advice.</p>
           </div>
 
-          {/* Sort dropdown */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          {/* Sort + freshness + refresh */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            {newestPriceAsOf && (
+              <span style={{ fontSize: 10, color: C.textMuted, fontFamily: 'JetBrains Mono, monospace' }}>
+                Updated {relativeTime(newestPriceAsOf)}
+              </span>
+            )}
+            <span style={{
+              fontSize: 9, fontWeight: 700, padding: '2px 8px', borderRadius: 10,
+              background: anyLive ? 'rgba(34,197,94,0.1)' : 'rgba(107,114,128,0.1)',
+              border: `1px solid ${anyLive ? 'rgba(34,197,94,0.3)' : 'rgba(107,114,128,0.25)'}`,
+              color: anyLive ? C.accentGreen : C.textMuted,
+              display: 'inline-flex', alignItems: 'center', gap: 4,
+            }}>
+              <span style={{ width: 6, height: 6, borderRadius: '50%', background: anyLive ? C.accentGreen : C.textMuted }} />
+              {anyLive ? 'LIVE' : 'CLOSE'}
+            </span>
             <span style={{ fontSize: 9, fontWeight: 700, color: C.textMuted, textTransform: 'uppercase', letterSpacing: '0.08em' }}>Sort</span>
             <select
               value={sortKey}
@@ -797,8 +880,8 @@ const KarnaPicks: React.FC = () => {
             >
               {sortOptions.map(o => <option key={o.key} value={o.key}>{o.label}</option>)}
             </select>
-            <button onClick={fetchAll} style={{ padding: '5px 10px', borderRadius: 8, border: `1px solid ${C.cardBorder}`, background: C.innerRowBg, color: C.textSecondary, cursor: 'pointer', fontSize: 11, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 4 }}>
-              <span className="material-symbols-outlined" style={{ fontSize: 14 }}>refresh</span>
+            <button onClick={handleRefresh} disabled={refreshing} style={{ padding: '5px 10px', borderRadius: 8, border: `1px solid ${C.cardBorder}`, background: C.innerRowBg, color: C.textSecondary, cursor: refreshing ? 'default' : 'pointer', fontSize: 11, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 4, opacity: refreshing ? 0.5 : 1, transition: 'opacity 0.15s' }}>
+              <span className="material-symbols-outlined" style={{ fontSize: 14, animation: refreshing ? 'kp-spin 1s linear infinite' : 'none' }}>refresh</span>
             </button>
           </div>
         </div>
@@ -866,7 +949,7 @@ const KarnaPicks: React.FC = () => {
         {/* ── Footer ───────────────────────────── */}
         <div style={{ textAlign: 'center', paddingTop: 16, borderTop: `1px solid ${C.cardBorder}` }}>
           <p style={{ margin: 0, fontSize: 10, color: C.textMuted, textTransform: 'uppercase', letterSpacing: '0.1em' }}>
-            Karna Picks · Refreshes every 60s
+            Karna Picks · Auto-refreshes during market hours
           </p>
         </div>
       </div>
@@ -874,6 +957,15 @@ const KarnaPicks: React.FC = () => {
       {/* Add-to-portfolio modal */}
       {addModal && userId && (
         <AddModal symbol={addModal.symbol} price={addModal.price} userId={userId} onClose={() => setAddModal(null)} />
+      )}
+
+      {/* Refresh error toast */}
+      {toastMsg && (
+        <div style={{ position: 'fixed', bottom: 24, right: 24, zIndex: 100, background: 'rgba(239,68,68,0.12)', border: '1px solid rgba(239,68,68,0.35)', borderRadius: 10, padding: '10px 16px', display: 'flex', alignItems: 'center', gap: 8, boxShadow: '0 8px 24px rgba(0,0,0,0.5)' }}>
+          <span style={{ fontSize: 13 }}>⚠️</span>
+          <span style={{ fontSize: 11, color: C.accentRed }}>{toastMsg}</span>
+          <button onClick={() => setToastMsg(null)} style={{ background: 'none', border: 'none', color: C.textMuted, cursor: 'pointer', fontSize: 14, padding: 0, marginLeft: 4 }}>×</button>
+        </div>
       )}
     </div>
   );
