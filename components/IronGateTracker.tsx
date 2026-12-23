@@ -3,6 +3,7 @@ import { supabase } from '../services/supabase';
 import { OptionSignal } from '../types';
 import { useMdBars, type Timeframe } from '../hooks/useMdBars';
 import TradeChart from './signals/TradeChart';
+import { OptionOrdersPanel, MissedTradesPanel } from './OptionOrders';
 import type { Bar } from '../lib/supertrend';
 
 // ─── TYPES ────────────────────────────────────────────────────
@@ -1248,7 +1249,7 @@ const IronGateTracker: React.FC<{ onExecute?: (signal: OptionSignal) => void; ro
     const [loadingHistory, setLoadingHistory] = useState(true);
     const [closingPosition, setClosingPosition] = useState<IronGatePosition | null>(null);
     const [isClosing, setIsClosing] = useState(false);
-    const [activeSection, setActiveSection] = useState<'positions' | 'history' | 'late' | 'level'>('positions');
+    const [activeSection, setActiveSection] = useState<'positions' | 'history' | 'late' | 'level' | 'orders' | 'missed'>('positions');
     const [lateAlerts, setLateAlerts] = useState<IronGateAlert[]>([]);
     const [loadingLate, setLoadingLate] = useState(true);
     const [lateError, setLateError] = useState<string | null>(null);
@@ -1665,6 +1666,8 @@ const IronGateTracker: React.FC<{ onExecute?: (signal: OptionSignal) => void; ro
                             { id: 'history',   label: `History (${history.length})`,   icon: 'history', color: 'bg-violet-600 shadow-violet-600/25', badge: null },
                             { id: 'late',      label: 'Late / Extended',               icon: 'warning', color: 'bg-amber-600 shadow-amber-600/25', badge: lateAlerts.length > 0 ? lateAlerts.length : null },
                             { id: 'level',     label: `At Level (${levelWatch.length})`, icon: 'visibility', color: 'bg-amber-500 shadow-amber-500/25', badge: null },
+                            { id: 'orders',    label: 'Orders',                           icon: 'receipt_long', color: 'bg-sky-700 shadow-sky-700/25', badge: null },
+                            { id: 'missed',    label: 'Missed',                           icon: 'block', color: 'bg-orange-700 shadow-orange-700/25', badge: null },
                         ].map(tab => (
                             <button key={tab.id} onClick={() => setActiveSection(tab.id as any)}
                                 className={`px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition-all flex items-center gap-1.5 ${activeSection === tab.id ? `${tab.color} text-white shadow-lg` : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-300'}`}>
@@ -2216,6 +2219,20 @@ const IronGateTracker: React.FC<{ onExecute?: (signal: OptionSignal) => void; ro
                                 </div>
                             </div>
                         )}
+                    </div>
+                )}
+
+                {/* ── ORDERS ── */}
+                {activeSection === 'orders' && (
+                    <div className="bg-white dark:bg-[#0d1117] rounded-2xl border border-gray-200 dark:border-[#1e2430] p-4">
+                        <OptionOrdersPanel system="iron_gate" variant="tailwind" />
+                    </div>
+                )}
+
+                {/* ── MISSED ── */}
+                {activeSection === 'missed' && (
+                    <div className="bg-white dark:bg-[#0d1117] rounded-2xl border border-gray-200 dark:border-[#1e2430] p-4">
+                        <MissedTradesPanel system="iron_gate" variant="tailwind" />
                     </div>
                 )}
             </div>

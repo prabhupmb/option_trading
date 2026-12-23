@@ -11,6 +11,7 @@ import { OpenPositionsTable } from './OpenPositionsTable';
 import { HistoryTable } from './HistoryTable';
 import ClaudePicksTab from './ClaudePicksTab';
 import StockDayAutoTrades from './StockDayAutoTrades';
+import { OptionOrdersPanel, MissedTradesPanel } from '../OptionOrders';
 import type { ActiveTab, SignalFilter, Toast } from './types';
 
 /* ─── Keyframe styles ─────────────────────────────────────── */
@@ -338,6 +339,10 @@ const IronGateDayDashboard: React.FC<Props> = ({ onExecute }) => {
           />
         ) : activeTab === 'claude-picks' ? (
           <ClaudePicksTab pendingCount={pendingPicksCount} onPendingCountChange={setPendingPicksCount} />
+        ) : activeTab === 'orders' ? (
+          <OptionOrdersPanel system="iron_gate_day" variant="ig-day" />
+        ) : activeTab === 'missed' ? (
+          <MissedTradesPanel system="iron_gate_day" variant="ig-day" />
         ) : activeTab === 'auto-trades' ? (
           <StockDayAutoTrades />
         ) : (

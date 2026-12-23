@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { supabase } from '../services/supabase';
+import { OptionOrdersPanel, MissedTradesPanel } from './OptionOrders';
 
 // ─── TYPES ─────────────────────────────────────────────────────
 
@@ -58,7 +59,7 @@ interface AutoTrade {
   exit_error: string | null;
 }
 
-type Tab = 'open' | 'history' | 'shadow';
+type Tab = 'open' | 'history' | 'shadow' | 'orders' | 'missed';
 
 // ─── HELPERS ───────────────────────────────────────────────────
 
@@ -415,6 +416,8 @@ const IronGateSwingV3: React.FC<{ role?: string }> = ({ role }) => {
     { id: 'open', label: 'Open', count: openLive.length },
     { id: 'history', label: 'History', count: closed.length },
     { id: 'shadow', label: 'Shadow', count: openShadow.length },
+    { id: 'orders', label: 'Orders', count: 0 },
+    { id: 'missed', label: 'Missed', count: 0 },
   ];
 
   return (
@@ -526,6 +529,20 @@ const IronGateSwingV3: React.FC<{ role?: string }> = ({ role }) => {
               ))}
             </div>
           )
+        )}
+
+        {/* ── ORDERS TAB ── */}
+        {!loading && tab === 'orders' && (
+          <div className="bg-white dark:bg-[#0d1117] rounded-2xl border border-gray-200 dark:border-[#1e2430] p-4">
+            <OptionOrdersPanel system="iron_gate_swing_v3" variant="tailwind" />
+          </div>
+        )}
+
+        {/* ── MISSED TAB ── */}
+        {!loading && tab === 'missed' && (
+          <div className="bg-white dark:bg-[#0d1117] rounded-2xl border border-gray-200 dark:border-[#1e2430] p-4">
+            <MissedTradesPanel system="iron_gate_swing_v3" variant="tailwind" />
+          </div>
         )}
 
       </div>

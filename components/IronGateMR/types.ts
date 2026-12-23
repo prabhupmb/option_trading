@@ -184,7 +184,7 @@ export interface MRSkip {
   detail: string | null;
 }
 
-export type MRSubTab = 'open' | 'entering' | 'history' | 'shadow' | 'scorecard' | 'skips';
+export type MRSubTab = 'open' | 'entering' | 'history' | 'shadow' | 'scorecard' | 'skips' | 'orders';
 
 export type Toast = {
   id: string;

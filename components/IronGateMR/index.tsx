@@ -9,6 +9,7 @@ import { HistoryTable } from './HistoryTable';
 import { ShadowTable } from './ShadowTable';
 import { ScorecardTab } from './ScorecardTab';
 import { SkipsTable } from './SkipsTable';
+import { OptionOrdersPanel } from '../OptionOrders';
 import type { MRSubTab, Toast, MRScorecard, MRPromotion, MRHistoryPosition } from './types';
 
 /* ── Dashboard config (allows reuse for STOCK MR) ── */
@@ -264,6 +265,7 @@ const IronGateMRDashboard: React.FC<DashboardProps> = ({ onExecute, config: cfgP
     { id: 'shadow',    label: 'Shadow 1H',   count: shadow.length },
     { id: 'scorecard', label: 'Scorecard',   count: 0 },
     { id: 'skips',     label: 'Skips',       count: skips.length },
+    { id: 'orders',    label: 'Orders',      count: 0 },
   ];
 
   return (
@@ -453,6 +455,10 @@ const IronGateMRDashboard: React.FC<DashboardProps> = ({ onExecute, config: cfgP
 
           {activeTab === 'skips' && (
             <SkipsTable skips={skips} loading={loading} />
+          )}
+
+          {activeTab === 'orders' && (
+            <OptionOrdersPanel system="iron_gate_mr" variant="ig-mr" />
           )}
         </div>
 
