@@ -61,6 +61,7 @@ import RobinhoodPage from './components/RobinhoodPage';
 import PortfolioHome from './components/PortfolioHome';
 import ETFForecastDashboard from './components/ETFForecast';
 import MarketPulse from './components/MarketPulse';
+import StockMRAutoTab from './components/StockMRAuto';
 import MarketMoodBanner from './components/MarketMoodBanner';
 import { DMProvider } from './components/dm/DMProvider';
 import MessagesDrawer from './components/dm/MessagesDrawer';
@@ -79,7 +80,7 @@ const STOCK_MR_CONFIG: MRDashboardConfig = {
 };
 
 const StockFeedView: React.FC<{ onExecute: (s: any) => void; role?: string; onNavigateToLifecycle?: (symbol: string) => void }> = ({ onExecute, role, onNavigateToLifecycle }) => {
-  const [stockTab, setStockTab] = React.useState<'signal-feed' | 'stock-gate' | 'stock-gate-day' | 'stage-tracker' | 'dip-buy' | 'stock-mr'>('stock-gate');
+  const [stockTab, setStockTab] = React.useState<'signal-feed' | 'stock-gate' | 'stock-gate-day' | 'stage-tracker' | 'dip-buy' | 'stock-mr' | 'mr-auto'>('stock-gate');
   return (
     <div className="flex-1 flex flex-col overflow-hidden">
       <div className="flex items-center gap-1 px-8 pt-5 pb-0 border-b border-gray-100 dark:border-white/5 bg-white dark:bg-transparent">
@@ -124,6 +125,16 @@ const StockFeedView: React.FC<{ onExecute: (s: any) => void; role?: string; onNa
           <span className="material-symbols-outlined text-base">swap_vert</span>
           Stock MR
         </button>
+        <button
+          onClick={() => setStockTab('mr-auto')}
+          className={`flex items-center gap-1.5 px-4 py-2.5 text-xs font-bold uppercase tracking-wider border-b-2 transition-all ${stockTab === 'mr-auto'
+            ? 'border-rh-green text-rh-green'
+            : 'border-transparent text-slate-400 hover:text-slate-700 dark:hover:text-white'
+            }`}
+        >
+          <span className="material-symbols-outlined text-base">smart_toy</span>
+          MR Auto
+        </button>
       </div>
       {stockTab === 'stock-gate' && (
         <div className="flex-1 overflow-y-auto">
@@ -153,6 +164,11 @@ const StockFeedView: React.FC<{ onExecute: (s: any) => void; role?: string; onNa
       {stockTab === 'stock-mr' && (
         <div className="flex-1 overflow-y-auto">
           <IronGateMRDashboard config={STOCK_MR_CONFIG} />
+        </div>
+      )}
+      {stockTab === 'mr-auto' && (
+        <div className="flex-1 overflow-y-auto">
+          <StockMRAutoTab />
         </div>
       )}
     </div>
