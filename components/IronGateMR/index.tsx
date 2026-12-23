@@ -10,6 +10,7 @@ import { ShadowTable } from './ShadowTable';
 import { ScorecardTab } from './ScorecardTab';
 import { SkipsTable } from './SkipsTable';
 import { OptionOrdersPanel } from '../OptionOrders';
+import BacktestButton from '../Backtest/BacktestButton';
 import type { MRSubTab, Toast, MRScorecard, MRPromotion, MRHistoryPosition } from './types';
 
 /* ── Dashboard config (allows reuse for STOCK MR) ── */
@@ -406,6 +407,7 @@ const IronGateMRDashboard: React.FC<DashboardProps> = ({ onExecute, config: cfgP
               )}
             </button>
           ))}
+          <BacktestButton system={isStock ? 'stock_mr' : 'iron_gate_mr'} variant="ig-mr" />
         </div>
 
         {/* ═══ Tab content ═══ */}

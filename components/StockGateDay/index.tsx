@@ -4,6 +4,7 @@ import { useETClock } from '../IronGateDay/useETClock';
 import { useScanWindow } from '../IronGateDay/useScanWindow';
 import { useStockGateDay } from './useStockGateDay';
 import StockDayAutoTrades from './StockDayAutoTrades';
+import BacktestButton from '../Backtest/BacktestButton';
 import type { StockGateDayPosition, StockGateDayHistory, ActiveTab, SignalFilter, Toast, ConnectionStatus } from './types';
 
 /* ─── Keyframe styles ─────────────────────────────────────── */
@@ -873,6 +874,10 @@ const StockGateDayDashboard: React.FC = () => {
               <ConnectionIndicator status={connected} />
             </div>
           </div>
+        </div>
+
+        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+          <BacktestButton system="stock_gate_day" variant="ig-day" />
         </div>
 
         {/* Signal count cards */}

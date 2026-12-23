@@ -4,6 +4,7 @@ import { OptionSignal } from '../types';
 import { useMdBars, type Timeframe } from '../hooks/useMdBars';
 import TradeChart from './signals/TradeChart';
 import { OptionOrdersPanel, MissedTradesPanel } from './OptionOrders';
+import BacktestButton from './Backtest/BacktestButton';
 import type { Bar } from '../lib/supertrend';
 
 // ─── TYPES ────────────────────────────────────────────────────
@@ -1660,7 +1661,7 @@ const IronGateTracker: React.FC<{ onExecute?: (signal: OptionSignal) => void; ro
 
                 {/* ── SECTION TOGGLE ── */}
                 <div className="flex items-center justify-between gap-4 flex-wrap">
-                    <div className="flex bg-gray-100 dark:bg-[#0d1117] rounded-xl border border-gray-200 dark:border-[#1e2430] p-1 gap-1">
+                    <div className="flex bg-gray-100 dark:bg-[#0d1117] rounded-xl border border-gray-200 dark:border-[#1e2430] p-1 gap-1 flex-wrap">
                         {[
                             { id: 'positions', label: `Positions (${versionBase.length})`, icon: 'radar', color: 'bg-blue-600 shadow-blue-600/25', badge: null },
                             { id: 'history',   label: `History (${history.length})`,   icon: 'history', color: 'bg-violet-600 shadow-violet-600/25', badge: null },
@@ -1681,6 +1682,7 @@ const IronGateTracker: React.FC<{ onExecute?: (signal: OptionSignal) => void; ro
                             </button>
                         ))}
                     </div>
+                    <BacktestButton system="iron_gate_swing" className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold uppercase tracking-wider text-slate-400 hover:text-white bg-slate-100 dark:bg-[#111620] border border-gray-200 dark:border-[#1e2430] transition-all cursor-pointer" />
                 </div>
 
                 {/* ── OPEN POSITIONS ── */}

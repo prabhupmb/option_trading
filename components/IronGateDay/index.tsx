@@ -11,6 +11,7 @@ import { OpenPositionsTable } from './OpenPositionsTable';
 import { HistoryTable } from './HistoryTable';
 import ClaudePicksTab from './ClaudePicksTab';
 import { OptionOrdersPanel, MissedTradesPanel } from '../OptionOrders';
+import BacktestButton from '../Backtest/BacktestButton';
 import type { ActiveTab, SignalFilter, Toast } from './types';
 
 /* ─── Keyframe styles ─────────────────────────────────────── */
@@ -259,6 +260,10 @@ const IronGateDayDashboard: React.FC<Props> = ({ onExecute }) => {
 
         {/* Header */}
         <HeaderCard clock={clock} connectionStatus={connected} onScan={handleManualScan} scanStatus={scanStatus} version={latestVersion} />
+
+        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+          <BacktestButton system="iron_gate_day" variant="ig-day" />
+        </div>
 
         {/* Signal count cards */}
         <SignalCountCards

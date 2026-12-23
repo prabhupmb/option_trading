@@ -6,6 +6,7 @@ import TradeChart from './signals/TradeChart';
 import type { Bar } from '../lib/supertrend';
 import ExecuteStockTradeModal from './ExecuteStockTradeModal';
 import { SmartSignal } from '../hooks/useSignals';
+import BacktestButton from './Backtest/BacktestButton';
 
 // ─── TYPES ────────────────────────────────────────────────────
 
@@ -1003,7 +1004,8 @@ const StockGateTracker: React.FC<{ onExecute?: (signal: OptionSignal) => void; r
                 </div>
 
                 {/* ── TOP TABS ── */}
-                <div className="flex bg-[#0d1117] rounded-xl border border-[#1e2430] p-1 gap-1 w-fit">
+                <div className="flex items-center gap-3 flex-wrap">
+                <div className="flex bg-[#0d1117] rounded-xl border border-[#1e2430] p-1 gap-1">
                     {([
                         { id: 'positions' as TopTab, label: `Positions (${positions.length})`, icon: 'radar' },
                         { id: 'signals' as TopTab, label: `Signals (${board.length})`, icon: 'sensors' },
@@ -1015,6 +1017,8 @@ const StockGateTracker: React.FC<{ onExecute?: (signal: OptionSignal) => void; r
                             {tab.label}
                         </button>
                     ))}
+                </div>
+                <BacktestButton system="stock_gate_swing" className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold uppercase tracking-wider text-slate-400 hover:text-white bg-[#111620] border border-[#1e2430] transition-all cursor-pointer shrink-0" />
                 </div>
 
                 {/* ── FILTER CHIPS (positions + signals) ── */}
