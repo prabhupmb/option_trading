@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useCallback } from 'react';
-import { C } from './constants';
+import { C } from '../IronGateDay/constants';
 import {
   useStockDayAutoTrades,
   type AutoTradeRange, type AutoTradeMode,

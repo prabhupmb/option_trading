@@ -20,7 +20,6 @@ export const TabSwitcher: React.FC<Props> = ({
     { id: 'claude-picks', label: 'Claude Picks', count: pendingPicksCount, icon: '🤖' },
     { id: 'orders', label: 'Orders', count: 0, hideCount: true, activeColor: '#0369A1', activeShadow: '0 2px 12px rgba(3,105,161,0.3)' },
     { id: 'missed', label: 'Missed', count: 0, hideCount: true, activeColor: '#B45309', activeShadow: '0 2px 12px rgba(180,83,9,0.3)' },
-    { id: 'auto-trades', label: 'Stock Auto-Trades', count: 0, hideCount: true },
   ];
 
   return (
@@ -39,7 +38,7 @@ export const TabSwitcher: React.FC<Props> = ({
             key={tab.id}
             onClick={() => onTabChange(tab.id)}
             style={{
-              background: isActive ? (tab.activeColor ?? (tab.id === 'claude-picks' ? '#7C3AED' : tab.id === 'auto-trades' ? '#059669' : C.blue)) : 'transparent',
+              background: isActive ? (tab.activeColor ?? (tab.id === 'claude-picks' ? '#7C3AED' : C.blue)) : 'transparent',
               border: 'none',
               borderRadius: 20,
               padding: '8px 18px',
@@ -54,7 +53,7 @@ export const TabSwitcher: React.FC<Props> = ({
               textTransform: 'uppercase',
               letterSpacing: '0.06em',
               transition: 'all 0.2s',
-              boxShadow: isActive ? (tab.activeShadow ?? (tab.id === 'claude-picks' ? '0 2px 12px rgba(124,58,237,0.3)' : tab.id === 'auto-trades' ? '0 2px 12px rgba(5,150,105,0.3)' : '0 2px 12px rgba(59,130,246,0.3)')) : 'none',
+              boxShadow: isActive ? (tab.activeShadow ?? (tab.id === 'claude-picks' ? '0 2px 12px rgba(124,58,237,0.3)' : '0 2px 12px rgba(59,130,246,0.3)')) : 'none',
               outline: 'none',
               whiteSpace: 'nowrap',
               position: 'relative',

@@ -76,7 +76,7 @@ export interface StockGateDayHistory {
 }
 
 export type SignalFilter = 'ALL' | 'STRONG_BUY' | 'BUY' | 'STRONG_SELL' | 'SELL';
-export type ActiveTab = 'positions' | 'history';
+export type ActiveTab = 'positions' | 'history' | 'auto-trades';
 export type ConnectionStatus = 'connected' | 'idle' | 'disconnected';
 
 export interface Toast {

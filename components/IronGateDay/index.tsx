@@ -10,7 +10,6 @@ import { TabSwitcher } from './TabSwitcher';
 import { OpenPositionsTable } from './OpenPositionsTable';
 import { HistoryTable } from './HistoryTable';
 import ClaudePicksTab from './ClaudePicksTab';
-import StockDayAutoTrades from './StockDayAutoTrades';
 import { OptionOrdersPanel, MissedTradesPanel } from '../OptionOrders';
 import type { ActiveTab, SignalFilter, Toast } from './types';
 
@@ -343,8 +342,6 @@ const IronGateDayDashboard: React.FC<Props> = ({ onExecute }) => {
           <OptionOrdersPanel system="iron_gate_day" variant="ig-day" />
         ) : activeTab === 'missed' ? (
           <MissedTradesPanel system="iron_gate_day" variant="ig-day" />
-        ) : activeTab === 'auto-trades' ? (
-          <StockDayAutoTrades />
         ) : (
           <>
             {/* History date filter bar */}
