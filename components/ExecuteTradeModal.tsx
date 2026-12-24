@@ -319,7 +319,7 @@ interface FindOptionResponse {
 }
 
 type FlowStep = 1 | 2 | 3;
-type DteRange = 'short' | 'swing' | 'monthly';
+type DteRange = 'short' | 'swing' | 'monthly' | 'v3';
 type TPSLMode = 'percent' | 'dollar' | 'off';
 type OrderMode = 'bracket' | 'limit';
 
@@ -493,7 +493,9 @@ const ExecuteTradeModal: React.FC<ExecuteTradeModalProps> = ({ isOpen, onClose, 
         ? ((computedTP - effectiveBase) / (effectiveBase - computedSL)).toFixed(1)
         : '—';
 
+    const isV3Source = signal?.signal_source === 'iron_gate_swing_v3';
     const dteOptions = [
+        ...(isV3Source ? [{ id: 'v3' as DteRange, label: 'Swing v3', days: '15-30 DTE' }] : []),
         { id: 'short' as DteRange, label: 'Short-term', days: '5-10 DTE' },
         { id: 'swing' as DteRange, label: 'Swing', days: '10-15 DTE' },
         { id: 'monthly' as DteRange, label: 'Monthly', days: '30+ DTE' },
@@ -561,6 +563,7 @@ const ExecuteTradeModal: React.FC<ExecuteTradeModalProps> = ({ isOpen, onClose, 
             setWarningAcknowledged(false);
 
             setOptionType(signal.option_type as 'CALL' | 'PUT');
+            setDteRange(signal.signal_source === 'iron_gate_swing_v3' ? 'v3' : 'swing');
             setBudget(user?.user_metadata?.default_budget || 300);
 
             // Step 3 defaults
@@ -612,8 +615,9 @@ const ExecuteTradeModal: React.FC<ExecuteTradeModalProps> = ({ isOpen, onClose, 
             };
 
             let dte_min = 5, dte_max = 10;
-            if (dteRange === 'swing') { dte_min = 10; dte_max = 15; }
-            if (dteRange === 'monthly') { dte_min = 30; dte_max = 60; }
+            if (dteRange === 'v3') { dte_min = 15; dte_max = 30; }
+            else if (dteRange === 'swing') { dte_min = 10; dte_max = 15; }
+            else if (dteRange === 'monthly') { dte_min = 30; dte_max = 60; }
 
             let result: FindOptionResponse & { success?: boolean; error?: string; message?: string } = await fetchContracts(dte_min, dte_max);
 
@@ -973,7 +977,7 @@ const ExecuteTradeModal: React.FC<ExecuteTradeModalProps> = ({ isOpen, onClose, 
                                     <div className="bg-gradient-to-r from-blue-900/20 to-purple-900/20 rounded-xl border border-blue-700/30 p-4 space-y-2 mb-1">
                                         <div className="flex items-center gap-2 text-xs font-bold text-blue-400 uppercase tracking-wider">
                                             <span className="material-symbols-outlined text-sm">link</span>
-                                            {signal.signal_source === 'iron_gate_day' ? '⚡ Iron Gate Day Signal' : signal.signal_source === 'iron_gate_mr' ? '🧲 Iron Gate MR Signal' : '🔒 Iron Gate Signal'}
+                                            {signal.signal_source === 'iron_gate_day' ? '⚡ Iron Gate Day Signal' : signal.signal_source === 'iron_gate_mr' ? '🧲 Iron Gate MR Signal' : signal.signal_source === 'iron_gate_swing_v3' ? '🏃 Iron Gate Swing v3 Signal' : '🔒 Iron Gate Signal'}
                                         </div>
                                         <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-[11px]">
                                             {signal.entry_price != null && (
@@ -994,6 +998,13 @@ const ExecuteTradeModal: React.FC<ExecuteTradeModalProps> = ({ isOpen, onClose, 
                                         )}
                                     </div>
                                 )}
+                                {/* v3 exit warning */}
+                                {signal?.signal_source === 'iron_gate_swing_v3' && (
+                                    <div className="bg-amber-900/15 border border-amber-700/30 rounded-xl px-4 py-2.5 text-[11px] text-amber-300 flex items-center gap-2">
+                                        <span className="material-symbols-outlined text-amber-400 text-sm">info</span>
+                                        This buy is not sold automatically when the signal closes. Set your own exit.
+                                    </div>
+                                )}
                                 {/* Option Type */}
                                 <div>
                                     <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-2">Option Type</label>
@@ -1012,7 +1023,7 @@ const ExecuteTradeModal: React.FC<ExecuteTradeModalProps> = ({ isOpen, onClose, 
                                 {/* Expiry Range */}
                                 <div>
                                     <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-2">Expiry Range</label>
-                                    <div className="grid grid-cols-3 gap-2">
+                                    <div className={`grid gap-2 ${isV3Source ? 'grid-cols-4' : 'grid-cols-3'}`}>
                                         {dteOptions.map(opt => (
                                             <button
                                                 key={opt.id}

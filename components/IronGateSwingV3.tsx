@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { supabase } from '../services/supabase';
+import { OptionSignal } from '../types';
 import { OptionOrdersPanel, MissedTradesPanel } from './OptionOrders';
 import BacktestButton from './Backtest/BacktestButton';
 
@@ -130,9 +131,15 @@ const TimelineDots: React.FC<{ daysHeld: number; holdDays: number; deadlineDate:
 
 // ─── POSITION CARD (OPEN) ──────────────────────────────────────
 
-const PositionCard: React.FC<{ pos: IG3Position; trade?: AutoTrade }> = ({ pos, trade }) => {
+const PositionCard: React.FC<{ pos: IG3Position; trade?: AutoTrade; onExecute?: (signal: OptionSignal) => void }> = ({ pos, trade, onExecute }) => {
   const isCall = pos.option_type === 'CALL';
   const isLive = pos.mode === 'LIVE';
+  const isShadow = pos.mode === 'SHADOW';
+
+  // Check if deadline is today or earlier (ET)
+  const nowET = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/New_York' }));
+  const todayStr = `${nowET.getFullYear()}-${String(nowET.getMonth() + 1).padStart(2, '0')}-${String(nowET.getDate()).padStart(2, '0')}`;
+  const deadlineToday = pos.deadline_date <= todayStr;
   const pnlColor = (pos.progress_pct ?? 0) >= 0 ? 'text-[#00d97e]' : 'text-[#ff4757]';
   const accentColor = isCall ? '#00d97e' : '#ff4757';
 
@@ -226,6 +233,51 @@ const PositionCard: React.FC<{ pos: IG3Position; trade?: AutoTrade }> = ({ pos, 
             {trade.exit_error && (
               <p className="text-[10px] text-[#ff4757] font-medium truncate">{trade.exit_error}</p>
             )}
+          </div>
+        )}
+
+        {/* Row 6: Footer — Buy button + deadline/shadow notice */}
+        {onExecute && pos.status === 'OPEN' && (
+          <div className="flex items-center justify-between gap-2 pt-1">
+            <div className="text-[10px] font-bold">
+              {isShadow ? (
+                <span className="text-slate-500">Test signal, not traded live</span>
+              ) : deadlineToday ? (
+                <span className="text-amber-400">Signal ends today</span>
+              ) : null}
+            </div>
+            <button
+              onClick={() => onExecute({
+                id: pos.id,
+                symbol: pos.symbol,
+                current_price: pos.current_price ?? pos.entry_price,
+                option_type: pos.option_type,
+                tier: 'A',
+                trading_recommendation: `Swing v3 ${pos.option_type}, setup ${pos.setup}`,
+                gates_passed: '-',
+                adx_value: 0,
+                adx_trend: 'MODERATE',
+                fib_target1: pos.target_price,
+                fib_target2: 0,
+                fib_stop_loss: pos.stop_loss,
+                risk_reward_ratio: '-',
+                analyzed_at: pos.opened_at || '',
+                signal_source: 'iron_gate_swing_v3',
+                signal_position_id: pos.id,
+                entry_price: pos.entry_price,
+                target_price: pos.target_price,
+                stop_loss: pos.stop_loss,
+                signal_text: `Day ${pos.days_held}/${pos.hold_days}`,
+                opened_at: pos.opened_at,
+              })}
+              className={`px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wide transition-all flex items-center gap-1.5 ${
+                isCall
+                  ? 'bg-[#00d97e]/10 border border-[#00d97e]/30 text-[#00d97e] hover:bg-[#00d97e]/20 hover:border-[#00d97e]/50'
+                  : 'bg-[#ff4757]/10 border border-[#ff4757]/30 text-[#ff4757] hover:bg-[#ff4757]/20 hover:border-[#ff4757]/50'
+              }`}
+            >
+              Buy {pos.option_type}
+            </button>
           </div>
         )}
       </div>
@@ -335,7 +387,7 @@ const CardSkeleton: React.FC = () => (
 
 // ─── MAIN COMPONENT ────────────────────────────────────────────
 
-const IronGateSwingV3: React.FC<{ role?: string }> = ({ role }) => {
+const IronGateSwingV3: React.FC<{ role?: string; onExecute?: (signal: OptionSignal) => void }> = ({ role, onExecute }) => {
   const [positions, setPositions] = useState<IG3Position[]>([]);
   const [trades, setTrades] = useState<Map<string, AutoTrade>>(new Map());
   const [loading, setLoading] = useState(true);
@@ -508,7 +560,7 @@ const IronGateSwingV3: React.FC<{ role?: string }> = ({ role }) => {
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
               {openLive.map(p => (
-                <PositionCard key={p.id} pos={p} trade={trades.get(p.id)} />
+                <PositionCard key={p.id} pos={p} trade={trades.get(p.id)} onExecute={onExecute} />
               ))}
             </div>
           )
@@ -529,7 +581,7 @@ const IronGateSwingV3: React.FC<{ role?: string }> = ({ role }) => {
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
               {openShadow.map(p => (
-                <PositionCard key={p.id} pos={p} trade={trades.get(p.id)} />
+                <PositionCard key={p.id} pos={p} trade={trades.get(p.id)} onExecute={onExecute} />
               ))}
             </div>
           )

@@ -996,7 +996,7 @@ const App: React.FC = () => {
 
               {activeTab === 'iron-gate-v3' && (
                 <div className="flex-1 overflow-y-auto">
-                  <IronGateSwingV3 role={role} />
+                  <IronGateSwingV3 role={role} onExecute={setExecutingSignal} />
                 </div>
               )}
 
