@@ -54,6 +54,13 @@ export const OpenPositionCard: React.FC<Props> = ({ pos, bars, tf, onTfChange, o
   const stateStyle = UI_STATE_STYLES[pos.ui_state] || UI_STATE_STYLES.RUNNING;
   const sma5Target = pos.last_sma5 ?? pos.sma5_at_signal;
 
+  // Exit line analysis
+  const exitLine = pos.last_sma5 ?? pos.sma5_at_signal;
+  const exitPnlPct = exitLine != null
+    ? ((isLong ? exitLine - pos.entry_price : pos.entry_price - exitLine) / pos.entry_price) * 100
+    : null;
+  const exitIsLoss = exitPnlPct != null && exitPnlPct < 0;
+
   return (
     <div style={{
       background: C.cardBg,
@@ -137,11 +144,14 @@ export const OpenPositionCard: React.FC<Props> = ({ pos, bars, tf, onTfChange, o
           </div>
         </div>
 
-        {/* Exit target line */}
-        {sma5Target && (
-          <div style={{ fontSize: 10, color: C.cyan, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span style={{ width: 16, height: 1, borderTop: `2px dashed ${C.cyan}`, display: 'inline-block' }} />
-            Exits when close crosses SMA5 &asymp; {fmt(sma5Target)}
+        {/* Exit line (SMA5) */}
+        {exitLine != null && (
+          <div style={{ fontSize: 10, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6, color: exitIsLoss ? C.amber : C.accentGreen }}>
+            <span style={{ width: 16, height: 1, borderTop: `2px dashed ${exitIsLoss ? C.amber : C.accentGreen}`, display: 'inline-block' }} />
+            {exitIsLoss
+              ? <>Exit line (SMA5) {fmt(exitLine)} — currently a <span style={{ color: C.accentRed, fontWeight: 800 }}>{exitPnlPct!.toFixed(1)}%</span> loss. Wait for SMA5 to improve.</>
+              : <>Exit line (SMA5) {fmt(exitLine)} — locks <span style={{ color: C.accentGreen, fontWeight: 800 }}>+{exitPnlPct!.toFixed(1)}%</span> profit</>
+            }
           </div>
         )}
 
@@ -150,11 +160,15 @@ export const OpenPositionCard: React.FC<Props> = ({ pos, bars, tf, onTfChange, o
           bars={bars ?? []}
           entryPrice={pos.entry_price}
           stopLoss={pos.stop_loss}
-          target1={sma5Target ?? pos.entry_price}
+          target1={exitLine ?? pos.entry_price}
           currentPrice={pos.current_price ?? pos.entry_price}
           optionType={pos.option_type}
           tf={tf}
           onTfChange={onTfChange}
+          {...(exitLine != null ? {
+            target1Label: 'Exit line (SMA5)',
+            target1Color: exitIsLoss ? C.amber : C.accentGreen,
+          } : {})}
         />
 
         {/* Footer */}
@@ -184,7 +198,10 @@ export const OpenPositionCard: React.FC<Props> = ({ pos, bars, tf, onTfChange, o
             {/* BUY button */}
             {onExecute && !pos.exit_pending && pos.status === 'OPEN' && (
               <button
+                disabled={exitIsLoss}
+                title={exitIsLoss ? 'Exit line (SMA5) is below entry — wait for it to improve' : undefined}
                 onClick={() => {
+                  if (exitIsLoss) return;
                   const sma5Target = pos.last_sma5 ?? pos.sma5_at_signal;
                   onExecute({
                     id: pos.id,
@@ -213,10 +230,12 @@ export const OpenPositionCard: React.FC<Props> = ({ pos, bars, tf, onTfChange, o
                 style={{
                   display: 'flex', alignItems: 'center', gap: 5,
                   padding: '5px 12px', borderRadius: 6, fontSize: 9, fontWeight: 800, textTransform: 'uppercase',
-                  letterSpacing: '0.06em', cursor: 'pointer', transition: 'all 0.15s',
-                  ...(isLong
-                    ? { background: 'rgba(34,197,94,0.15)', border: '1px solid rgba(34,197,94,0.5)', color: C.accentGreen }
-                    : { background: 'transparent', border: `1px solid ${C.accentRed}`, color: C.accentRed }),
+                  letterSpacing: '0.06em', transition: 'all 0.15s',
+                  ...(exitIsLoss
+                    ? { background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.15)', color: 'rgba(255,255,255,0.3)', cursor: 'not-allowed', opacity: 0.6 }
+                    : isLong
+                      ? { background: 'rgba(34,197,94,0.15)', border: '1px solid rgba(34,197,94,0.5)', color: C.accentGreen, cursor: 'pointer' }
+                      : { background: 'transparent', border: `1px solid ${C.accentRed}`, color: C.accentRed, cursor: 'pointer' }),
                 }}
               >
                 <span style={{ fontSize: 11 }}>&#9889;</span>

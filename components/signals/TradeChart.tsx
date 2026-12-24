@@ -32,6 +32,9 @@ export interface TradeChartProps {
   t1HitPrice?: number;       // price at which T1 was hit
   beRatcheted?: boolean;     // stop is at breakeven (stage 2)
   originalStopLoss?: number; // original SL before BE ratchet
+  // Custom label/color for target1 line (e.g. MR exit line)
+  target1Label?: string;
+  target1Color?: string;
 }
 
 const BG = '#0b0e15';
@@ -70,7 +73,7 @@ class LevelAutoscale implements ISeriesPrimitive<Time> {
 }
 
 const TradeChart: React.FC<TradeChartProps> = (props) => {
-  const { bars, entryPrice, stopLoss, target1, target2, currentPrice, optionType, tf, onTfChange, support1, support2, isShort, t1Hit, t1HitPrice, beRatcheted, originalStopLoss } = props;
+  const { bars, entryPrice, stopLoss, target1, target2, currentPrice, optionType, tf, onTfChange, support1, support2, isShort, t1Hit, t1HitPrice, beRatcheted, originalStopLoss, target1Label, target1Color } = props;
 
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -98,7 +101,7 @@ const TradeChart: React.FC<TradeChartProps> = (props) => {
     if (t1Hit && t1HitPrice != null) {
       levels.push({ key: 't1', price: target1, label: `T1 ✓ HIT ${t1HitPrice.toFixed(2)}`, color: T1_HIT_COLOR, showPct: false });
     } else {
-      levels.push({ key: 't1', price: target1, label: 'Target 1', color: T1_COLOR, showPct: true });
+      levels.push({ key: 't1', price: target1, label: target1Label ?? 'Target 1', color: target1Color ?? T1_COLOR, showPct: true });
     }
     levels.push({ key: 'entry', price: entryPrice, label: 'Entry', color: ENTRY_COLOR, showPct: false });
     levels.push({ key: 'sl', price: stopLoss, label: slLabel, color: slColor, showPct: true });
@@ -172,7 +175,7 @@ const TradeChart: React.FC<TradeChartProps> = (props) => {
       el.textContent = item.html;
       overlay.appendChild(el);
     }
-  }, [entryPrice, stopLoss, target1, target2, currentPrice, stopLocked, support1, support2, isShort, t1Hit, t1HitPrice, beRatcheted, originalStopLoss]);
+  }, [entryPrice, stopLoss, target1, target2, currentPrice, stopLocked, support1, support2, isShort, t1Hit, t1HitPrice, beRatcheted, originalStopLoss, target1Label, target1Color]);
 
   // Escape to close fullscreen
   useEffect(() => {
@@ -267,7 +270,7 @@ const TradeChart: React.FC<TradeChartProps> = (props) => {
       });
     }
     series.createPriceLine({
-      price: target1, color: t1Hit ? T1_HIT_COLOR : T1_COLOR, lineWidth: t1Hit ? 1 : 2, lineStyle: t1Hit ? 2 : 0,
+      price: target1, color: t1Hit ? T1_HIT_COLOR : (target1Color ?? T1_COLOR), lineWidth: t1Hit ? 1 : 2, lineStyle: t1Hit ? 2 : 0,
       axisLabelVisible: false, title: '',
     });
     series.createPriceLine({
@@ -344,7 +347,7 @@ const TradeChart: React.FC<TradeChartProps> = (props) => {
       chartRef.current = null;
       seriesRef.current = null;
     };
-  }, [bars, entryPrice, stopLoss, target1, target2, currentPrice, stopLocked, tf, isFullScreen, positionLabels, support1, support2, t1Hit, beRatcheted, originalStopLoss]);
+  }, [bars, entryPrice, stopLoss, target1, target2, currentPrice, stopLocked, tf, isFullScreen, positionLabels, support1, support2, t1Hit, beRatcheted, originalStopLoss, target1Color]);
 
   const toolbar = (
     <div style={{
