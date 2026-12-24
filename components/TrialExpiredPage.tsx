@@ -20,15 +20,15 @@ const C = {
 const PLAN = {
   key: 'monthly',
   label: 'TradingKarna Pro',
-  price: '$15',
+  price: '$5',
+  regularPrice: '$15',
   period: '/month',
   features: [
     'Full Signal Feed access',
     'All scanners & screens',
-    'Auto-trade eligibility',
     'Cancel anytime',
   ],
-  stripeLink: (import.meta.env.VITE_STRIPE_PAYMENT_LINK as string) || 'https://buy.stripe.com/6oU6oz48i0AZ8Oo2qyb3q00',
+  stripeLink: 'https://buy.stripe.com/fZu9AL48i4Rf5Ccd5cb3q01',
 };
 
 /* ── Upgrade request interface ───────────────── */
@@ -223,11 +223,15 @@ const TrialExpiredPage: React.FC<Props> = ({ onSignOut, userEmail, userId, fullN
             <div style={{ fontSize: 14, fontWeight: 800, color: C.textPrimary, letterSpacing: '-0.01em' }}>
               {PLAN.label}
             </div>
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: 4 }}>
-              <span style={{ fontSize: 32, fontWeight: 900, fontFamily: 'JetBrains Mono, monospace', color: C.textPrimary }}>
-                {PLAN.price}
-              </span>
-              <span style={{ fontSize: 13, color: C.textMuted }}>{PLAN.period}</span>
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 2 }}>
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: 4 }}>
+                <span style={{ fontSize: 32, fontWeight: 900, fontFamily: 'JetBrains Mono, monospace', color: C.textPrimary }}>
+                  {PLAN.price}
+                </span>
+                <span style={{ fontSize: 13, color: C.textMuted }}>{PLAN.period}</span>
+              </div>
+              <span style={{ fontSize: 10, fontWeight: 700, color: C.amber, textTransform: 'uppercase', letterSpacing: '0.04em' }}>Introductory price</span>
+              <span style={{ fontSize: 10, color: C.textMuted }}>Planned regular price {PLAN.regularPrice}/month</span>
             </div>
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 20px' }}>
@@ -248,7 +252,7 @@ const TrialExpiredPage: React.FC<Props> = ({ onSignOut, userEmail, userId, fullN
             onMouseEnter={e => (e.currentTarget.style.opacity = '0.85')}
             onMouseLeave={e => (e.currentTarget.style.opacity = '1')}
           >
-            Upgrade — $15/month
+            Upgrade — {PLAN.price}{PLAN.period}
           </button>
         </div>
 
