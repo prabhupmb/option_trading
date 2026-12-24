@@ -64,6 +64,9 @@ export interface MRSignal {
   filled_at: string | null;
   position_id: string | null;
   shadow_state: 'WAITING' | 'TRIGGERED' | 'EXPIRED' | null;
+  st5_dir: 'UP' | 'DOWN' | null;
+  st5_line: number | null;
+  st5_checked_at: string | null;
 }
 
 export interface MRHistoryPosition {

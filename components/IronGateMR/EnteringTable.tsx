@@ -27,7 +27,7 @@ export const EnteringTable: React.FC<Props> = ({ signals, loading, vehicle = 'OP
       <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11 }}>
         <thead>
           <tr style={{ borderBottom: `1px solid ${C.cardBorder}` }}>
-            {['#', 'Symbol', 'Side', 'RSI2', 'Close', 'Stop', 'ATR%', 'Group', 'Signal Date', ''].map(h => (
+            {['#', 'Symbol', 'Side', 'RSI2', 'Close', 'Stop', 'ATR%', 'Group', '5-min SuperTrend', 'Signal Date', ''].map(h => (
               <th key={h} style={{ padding: '8px 10px', textAlign: 'left', fontSize: 9, fontWeight: 800, color: C.textMuted, textTransform: 'uppercase', letterSpacing: '0.08em' }}>{h}</th>
             ))}
           </tr>
@@ -52,6 +52,24 @@ export const EnteringTable: React.FC<Props> = ({ signals, loading, vehicle = 'OP
               <td style={{ padding: '8px 10px', fontFamily: MONO, color: C.accentRed }}>${s.planned_stop?.toFixed(2) ?? '-'}</td>
               <td style={{ padding: '8px 10px', fontFamily: MONO, color: C.textSecondary }}>{s.atr_pct?.toFixed(1) ?? '-'}%</td>
               <td style={{ padding: '8px 10px', color: C.textMuted }}>{s.corr_group ?? '-'}</td>
+              <td style={{ padding: '8px 10px', fontSize: 10 }}>
+                {s.st5_checked_at == null ? (
+                  <span style={{ color: C.textMuted }}>Checks after the open</span>
+                ) : (s.side === 'SHORT' && s.st5_dir === 'DOWN') || (s.side === 'LONG' && s.st5_dir === 'UP') ? (
+                  <span style={{ color: C.accentGreen, fontWeight: 700 }}>Lined up, opening</span>
+                ) : (
+                  <span style={{ color: C.amber, fontWeight: 700 }}>
+                    {s.side === 'LONG'
+                      ? `Waiting: needs price above $${s.st5_line?.toFixed(2) ?? '?'}`
+                      : `Waiting: needs price below $${s.st5_line?.toFixed(2) ?? '?'}`}
+                  </span>
+                )}
+                {s.st5_checked_at && (
+                  <div style={{ fontSize: 8, color: C.textMuted, marginTop: 2, fontFamily: MONO }}>
+                    {new Date(s.st5_checked_at).toLocaleTimeString('en-US', { timeZone: 'America/Chicago', hour: 'numeric', minute: '2-digit', second: '2-digit' })} CT
+                  </div>
+                )}
+              </td>
               <td style={{ padding: '8px 10px', fontFamily: MONO, color: C.textMuted, fontSize: 10 }}>{s.signal_date ?? '-'}</td>
               <td style={{ padding: '8px 10px' }}>
                 {vehicle === 'OPTION' && (
