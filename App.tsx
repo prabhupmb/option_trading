@@ -63,6 +63,7 @@ import ETFForecastDashboard from './components/ETFForecast';
 import MarketPulse from './components/MarketPulse';
 import StockMRAutoTab from './components/StockMRAuto';
 import Lev2xDashboard from './components/Lev2x';
+import WelcomeScreen from './components/WelcomeScreen';
 import MarketMoodBanner from './components/MarketMoodBanner';
 import { DMProvider } from './components/dm/DMProvider';
 import MessagesDrawer from './components/dm/MessagesDrawer';
@@ -458,6 +459,24 @@ const App: React.FC = () => {
     hasAcceptedCurrentDisclaimer(user.id).then(r => setDisclaimerAccepted(r !== null));
   }, [user?.id, verificationStatus]);
 
+  // Welcome screen gate (after disclaimer, before main app)
+  const [welcomeDone, setWelcomeDone] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!user?.id || disclaimerAccepted !== true || role === 'admin' || verificationStatus === 'trial_expired') {
+      setWelcomeDone(null);
+      return;
+    }
+    Promise.all([
+      supabase.from('user_onboarding').select('user_id').eq('user_id', user.id).maybeSingle(),
+      supabase.from('admin_pick_follows').select('symbol').eq('user_id', user.id).limit(1),
+    ]).then(([obRes, fRes]) => {
+      if (obRes.error || fRes.error) { setWelcomeDone(true); return; }
+      const hasOnboarding = !!obRes.data;
+      const hasFollows = (fRes.data || []).length > 0;
+      setWelcomeDone(hasOnboarding || hasFollows);
+    });
+  }, [user?.id, disclaimerAccepted, role, verificationStatus]);
+
   // Strategy filter
   const [activeTab, setActiveTab] = useState<string>('iron-gate-day');
   const selectedStrategy = ['iron-gate', 'iron-gate-day'].includes(activeTab) ? null : activeTab;
@@ -803,6 +822,19 @@ const App: React.FC = () => {
   // Disclaimer gate — block entire app until accepted
   if (disclaimerAccepted === false && user?.id) {
     return <DisclaimerGate userId={user.id} onAccepted={() => setDisclaimerAccepted(true)} />;
+  }
+
+  // Welcome screen — after disclaimer, before main app
+  if (welcomeDone === false && user?.id) {
+    return (
+      <WelcomeScreen
+        userId={user.id}
+        onDone={(view) => {
+          setWelcomeDone(true);
+          if (view) setCurrentView(view as View);
+        }}
+      />
+    );
   }
 
   return (

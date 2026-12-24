@@ -748,8 +748,8 @@ const KarnaPicks: React.FC = () => {
   /* ── Follow / Unfollow ─────────────────────── */
   const handleFollow = async (symbol: string) => {
     if (!userId) return;
-    setFollows(prev => [...prev, { symbol, alert_dip_1: false, alert_dip_2: false }]);
-    await supabase.from('admin_pick_follows').insert({ user_id: userId, symbol });
+    setFollows(prev => [...prev, { symbol, alert_dip_1: true, alert_dip_2: false }]);
+    await supabase.from('admin_pick_follows').insert({ user_id: userId, symbol, alert_dip_1: true });
   };
 
   const handleUnfollow = async (symbol: string) => {
