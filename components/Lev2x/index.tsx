@@ -68,7 +68,45 @@ interface Lev2xUniverse {
   in_sheet: boolean | null;
 }
 
-type SubTab = 'open' | 'history' | 'signals' | 'my-list';
+interface Lev2xSettings {
+  live_enabled: boolean;
+  live_since: string | null;
+  live_max_dollars: number | null;
+  budget_per_trade: number | null;
+}
+
+interface Lev2xLiveTrade {
+  trade_id: string;
+  fund: string;
+  underlying: string | null;
+  entry_at: string | null;
+  bought_qty: number | null;
+  held_qty: number | null;
+  avg_price: number | null;
+  cost: number | null;
+  sold_value: number | null;
+  realized_pnl: number | null;
+  broker_stop: number | null;
+  live_done: boolean | null;
+  last_error: string | null;
+  current_price: number | null;
+}
+
+interface Lev2xOrder {
+  trade_id: string;
+  fund: string;
+  kind: 'BUY' | 'SELL' | 'STOP';
+  buy_no: number | null;
+  qty: number | null;
+  price: number | null;
+  status: string | null;
+  filled_qty: number | null;
+  filled_price: number | null;
+  error: string | null;
+  created_at: string;
+}
+
+type SubTab = 'real' | 'open' | 'history' | 'signals' | 'my-list';
 
 // ─── Helpers ────────────────────────────────────────────────────
 
@@ -112,7 +150,13 @@ const signalBadge = (state: string) => {
   }
 };
 
-// ─── Fills sub-row ──────────────────────────────────────────────
+const KIND_CLS: Record<string, string> = {
+  BUY: 'text-[#00d97e] bg-[#00d97e]/10 border-[#00d97e]/30',
+  SELL: 'text-[#ff4757] bg-[#ff4757]/10 border-[#ff4757]/30',
+  STOP: 'text-amber-400 bg-amber-500/10 border-amber-500/30',
+};
+
+// ─── Fills sub-row (paper trades) ───────────────────────────────
 
 const FillsRow: React.FC<{ tradeId: string }> = ({ tradeId }) => {
   const [fills, setFills] = useState<Lev2xFill[]>([]);
@@ -155,7 +199,61 @@ const FillsRow: React.FC<{ tradeId: string }> = ({ tradeId }) => {
   );
 };
 
-// ─── Trade Row ──────────────────────────────────────────────────
+// ─── Orders sub-row (live trades) ───────────────────────────────
+
+const OrdersRow: React.FC<{ tradeId: string }> = ({ tradeId }) => {
+  const [orders, setOrders] = useState<Lev2xOrder[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    supabase.from('lev2x_orders').select('*').eq('trade_id', tradeId)
+      .order('created_at', { ascending: true })
+      .then(({ data }) => { setOrders((data || []) as Lev2xOrder[]); setLoading(false); });
+  }, [tradeId]);
+
+  if (loading) return <div className="px-4 py-2 text-[11px] text-slate-500">Loading orders...</div>;
+  if (orders.length === 0) return <div className="px-4 py-2 text-[11px] text-slate-500">No orders yet</div>;
+
+  return (
+    <div className="px-4 py-2">
+      <table className="w-full text-[11px]">
+        <thead>
+          <tr className="text-slate-500 uppercase tracking-wider">
+            <th className="text-left py-1 font-bold">Kind</th>
+            <th className="text-left py-1 font-bold">Time (CT)</th>
+            <th className="text-right py-1 font-bold">Qty</th>
+            <th className="text-right py-1 font-bold">Price</th>
+            <th className="text-right py-1 font-bold">Filled</th>
+            <th className="text-right py-1 font-bold">Fill Price</th>
+            <th className="text-left py-1 font-bold">Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {orders.map((o, i) => (
+            <tr key={i} className="border-t border-[#1e2430]">
+              <td className="py-1">
+                <span className={`inline-block px-1.5 py-0.5 rounded text-[9px] font-bold border ${KIND_CLS[o.kind] || 'text-slate-400 bg-slate-500/10 border-slate-500/30'}`}>
+                  {o.kind}
+                </span>
+              </td>
+              <td className="py-1 text-slate-400">{formatCT(o.created_at)}</td>
+              <td className="py-1 text-right font-mono text-slate-300">{o.qty ?? '—'}</td>
+              <td className="py-1 text-right font-mono text-slate-300">{o.price != null ? `$${o.price.toFixed(2)}` : '—'}</td>
+              <td className="py-1 text-right font-mono text-slate-300">{o.filled_qty ?? '—'}</td>
+              <td className="py-1 text-right font-mono text-slate-300">{o.filled_price != null ? `$${o.filled_price.toFixed(2)}` : '—'}</td>
+              <td className="py-1">
+                <span className="text-slate-400">{o.status || '—'}</span>
+                {o.error && <div className="text-[#ff4757] text-[10px] mt-0.5">{o.error}</div>}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+};
+
+// ─── Paper Trade Row ────────────────────────────────────────────
 
 const TradeRow: React.FC<{ trade: Lev2xTrade; showExit?: boolean }> = ({ trade: t, showExit }) => {
   const [expanded, setExpanded] = useState(false);
@@ -196,7 +294,6 @@ const TradeRow: React.FC<{ trade: Lev2xTrade; showExit?: boolean }> = ({ trade: 
           {t.sessions_held != null ? `${t.sessions_held}d` : '—'}
         </td>
       </tr>
-      {/* Expanded detail */}
       {expanded && (
         <tr className="bg-[#0a0e14]">
           <td colSpan={8} className="px-4 py-3">
@@ -225,31 +322,189 @@ const TradeRow: React.FC<{ trade: Lev2xTrade; showExit?: boolean }> = ({ trade: 
   );
 };
 
+// ─── Live Trade Row ─────────────────────────────────────────────
+
+const LiveTradeRow: React.FC<{ trade: Lev2xLiveTrade }> = ({ trade: t }) => {
+  const [expanded, setExpanded] = useState(false);
+  const openPnl = (t.held_qty && t.held_qty > 0 && t.current_price != null && t.avg_price != null)
+    ? t.held_qty * (t.current_price - t.avg_price)
+    : null;
+  const isDone = t.live_done;
+
+  return (
+    <>
+      <tr
+        onClick={() => setExpanded(!expanded)}
+        className="border-t border-[#1e2430] hover:bg-[#111620] cursor-pointer transition-colors"
+      >
+        <td className="py-2.5 px-3">
+          <div className="font-bold text-white text-[13px]">{t.fund}</div>
+          {t.underlying && <div className="text-[10px] text-slate-500">{t.underlying}</div>}
+        </td>
+        <td className="py-2.5 px-3 text-right font-mono text-[12px] text-slate-300">
+          {t.held_qty ?? 0}
+        </td>
+        <td className="py-2.5 px-3 text-right font-mono text-[12px] text-slate-300">
+          ${fmt(t.avg_price)}
+        </td>
+        <td className="py-2.5 px-3 text-right font-mono text-[12px] text-slate-300">
+          {fmtDol(t.cost)}
+        </td>
+        <td className="py-2.5 px-3 text-right font-mono text-[12px] text-slate-300">
+          ${fmt(t.current_price)}
+        </td>
+        <td className="py-2.5 px-3 text-right font-mono text-[12px] text-slate-400">
+          {t.broker_stop != null ? `$${fmt(t.broker_stop)}` : '—'}
+        </td>
+        <td className={`py-2.5 px-3 text-right font-mono text-[12px] font-bold ${pnlCls(openPnl)}`}>
+          {openPnl != null ? fmtDol(openPnl) : '—'}
+        </td>
+        <td className={`py-2.5 px-3 text-right font-mono text-[12px] font-bold ${pnlCls(t.realized_pnl)}`}>
+          {fmtDol(t.realized_pnl)}
+        </td>
+        <td className="py-2.5 px-3 text-center">
+          {isDone
+            ? <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border text-slate-400 bg-slate-500/10 border-slate-500/30">DONE</span>
+            : <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border text-blue-400 bg-blue-500/10 border-blue-500/30">LIVE</span>
+          }
+        </td>
+      </tr>
+      {/* Error row */}
+      {t.last_error && !expanded && (
+        <tr className="bg-[#0a0e14]">
+          <td colSpan={9} className="px-4 py-1.5 text-[11px] text-[#ff4757]">
+            <span className="material-symbols-outlined text-[13px] align-middle mr-1">error</span>
+            {t.last_error}
+          </td>
+        </tr>
+      )}
+      {/* Expanded: orders */}
+      {expanded && (
+        <tr className="bg-[#0a0e14]">
+          <td colSpan={9} className="px-4 py-3">
+            {t.last_error && (
+              <div className="text-[11px] text-[#ff4757] mb-2">
+                <span className="material-symbols-outlined text-[13px] align-middle mr-1">error</span>
+                {t.last_error}
+              </div>
+            )}
+            <div className="flex flex-wrap gap-x-6 gap-y-1 text-[11px] text-slate-400 mb-2">
+              {t.entry_at && <span>Entered: {formatCT(t.entry_at)}</span>}
+              {t.bought_qty != null && <span>Bought: {t.bought_qty} shares</span>}
+              {t.sold_value != null && <span>Sold value: {fmtDol(t.sold_value)}</span>}
+            </div>
+            <OrdersRow tradeId={t.trade_id} />
+          </td>
+        </tr>
+      )}
+    </>
+  );
+};
+
+// ─── Live Switch Dialog ─────────────────────────────────────────
+
+const LiveSwitchDialog: React.FC<{
+  currentlyOn: boolean;
+  maxDollars: number | null;
+  onConfirm: () => void;
+  onCancel: () => void;
+}> = ({ currentlyOn, maxDollars, onConfirm, onCancel }) => {
+  const [typed, setTyped] = useState('');
+
+  // Turning ON: must type LIVE. Turning OFF: single confirm.
+  const turningOn = !currentlyOn;
+  const canConfirm = turningOn ? typed === 'LIVE' : true;
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onCancel(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onCancel]);
+
+  return (
+    <div onClick={onCancel} className="fixed inset-0 z-[9999] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+      <div onClick={e => e.stopPropagation()} className="bg-[#0d1117] border border-[#1e2430] rounded-2xl w-full max-w-md p-6">
+        {turningOn ? (
+          <>
+            <div className="text-lg font-black text-[#ff4757] mb-3">Enable Live Trading</div>
+            <p className="text-sm text-slate-300 mb-1">
+              This sends real orders to your Alpaca account
+              {maxDollars != null && <>, up to <span className="font-bold text-white">${maxDollars.toLocaleString()}</span> in total</>}.
+            </p>
+            <p className="text-xs text-slate-500 mb-4">Type <span className="font-mono font-bold text-white">LIVE</span> to confirm.</p>
+            <input
+              autoFocus
+              value={typed}
+              onChange={e => setTyped(e.target.value)}
+              placeholder="Type LIVE"
+              className="w-full px-3 py-2 rounded-lg bg-[#111620] border border-[#1e2430] text-white font-mono text-sm focus:outline-none focus:border-[#ff4757] mb-4"
+            />
+          </>
+        ) : (
+          <>
+            <div className="text-lg font-black text-amber-400 mb-3">Disable Live Trading</div>
+            <p className="text-sm text-slate-300 mb-4">
+              Stops new buys. Positions you hold are still managed and sold.
+            </p>
+          </>
+        )}
+        <div className="flex gap-3 justify-end">
+          <button onClick={onCancel} className="px-4 py-2 rounded-lg text-xs font-bold uppercase text-slate-400 hover:text-white transition-colors">
+            Cancel
+          </button>
+          <button
+            disabled={!canConfirm}
+            onClick={onConfirm}
+            className={`px-5 py-2 rounded-lg text-xs font-bold uppercase transition-all ${
+              canConfirm
+                ? turningOn
+                  ? 'bg-[#ff4757] text-white hover:bg-[#ff4757]/80'
+                  : 'bg-amber-500 text-black hover:bg-amber-400'
+                : 'bg-slate-700 text-slate-500 cursor-not-allowed'
+            }`}
+          >
+            {turningOn ? 'Go Live' : 'Turn Off'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 // ─── Component ──────────────────────────────────────────────────
 
 const Lev2xDashboard: React.FC = () => {
-  const [subTab, setSubTab] = useState<SubTab>('open');
+  const [subTab, setSubTab] = useState<SubTab>('real');
   const [perf, setPerf] = useState<Lev2xPerf | null>(null);
   const [trades, setTrades] = useState<Lev2xTrade[]>([]);
   const [signals, setSignals] = useState<Lev2xSignal[]>([]);
   const [universe, setUniverse] = useState<Lev2xUniverse[]>([]);
+  const [settings, setSettings] = useState<Lev2xSettings | null>(null);
+  const [liveTrades, setLiveTrades] = useState<Lev2xLiveTrade[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [showSwitchDialog, setShowSwitchDialog] = useState(false);
+  const [switchError, setSwitchError] = useState<string | null>(null);
+  const [switching, setSwitching] = useState(false);
 
   const fetchData = useCallback(async () => {
     setError(null);
-    const [perfRes, tradesRes, signalsRes, universeRes] = await Promise.all([
+    const [perfRes, tradesRes, signalsRes, universeRes, settingsRes, liveRes] = await Promise.all([
       supabase.from('lev2x_perf').select('*').eq('setup', 'ALL').maybeSingle(),
       supabase.from('lev2x_trades').select('*').order('entry_at', { ascending: false }),
       supabase.from('lev2x_signals').select('*').order('signal_date', { ascending: false }),
       supabase.from('lev2x_universe').select('*').eq('in_sheet', true).order('fund'),
+      supabase.from('lev2x_settings').select('*').eq('id', 1).maybeSingle(),
+      supabase.from('lev2x_live_trades').select('*').order('entry_at', { ascending: false }),
     ]);
-    const err = perfRes.error || tradesRes.error || signalsRes.error || universeRes.error;
+    const err = perfRes.error || tradesRes.error || signalsRes.error || universeRes.error || settingsRes.error || liveRes.error;
     if (err) { setError(err.message); setLoading(false); return; }
     setPerf(perfRes.data as Lev2xPerf | null);
     setTrades((tradesRes.data || []) as Lev2xTrade[]);
     setSignals((signalsRes.data || []) as Lev2xSignal[]);
     setUniverse((universeRes.data || []) as Lev2xUniverse[]);
+    setSettings(settingsRes.data as Lev2xSettings | null);
+    setLiveTrades((liveRes.data || []) as Lev2xLiveTrade[]);
     setLoading(false);
   }, []);
 
@@ -265,6 +520,23 @@ const Lev2xDashboard: React.FC = () => {
     document.addEventListener('visibilitychange', onVis);
     return () => { stop(); document.removeEventListener('visibilitychange', onVis); };
   }, [fetchData]);
+
+  const liveEnabled = settings?.live_enabled ?? false;
+
+  const handleToggleLive = useCallback(async () => {
+    setSwitching(true);
+    setSwitchError(null);
+    const { error: err } = await supabase.rpc('lev2x_set_live', { p_on: !liveEnabled });
+    if (err) {
+      setSwitchError(err.message);
+      setSwitching(false);
+      setShowSwitchDialog(false);
+      return;
+    }
+    setShowSwitchDialog(false);
+    setSwitching(false);
+    fetchData();
+  }, [liveEnabled, fetchData]);
 
   const openTrades = useMemo(() => trades.filter(t => t.status === 'OPEN'), [trades]);
   const closedTrades = useMemo(() => trades.filter(t => t.status !== 'OPEN'), [trades]);
@@ -307,12 +579,44 @@ const Lev2xDashboard: React.FC = () => {
     <div className="bg-[#080b10] min-h-screen text-white font-sans">
       <div className="max-w-[1600px] mx-auto px-6 py-6 flex flex-col gap-5">
 
-        {/* Yellow banner */}
-        <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl px-4 py-2.5 flex items-center gap-2">
-          <span className="material-symbols-outlined text-amber-400 text-lg">science</span>
-          <span className="text-xs font-bold text-amber-400 uppercase tracking-wider">Simulated</span>
-          <span className="text-xs text-amber-300/70">— no real orders are sent</span>
+        {/* Banner + live switch */}
+        <div className={`rounded-xl px-4 py-2.5 flex items-center gap-3 flex-wrap ${
+          liveEnabled
+            ? 'bg-[#ff4757]/10 border border-[#ff4757]/30'
+            : 'bg-[#00d97e]/10 border border-[#00d97e]/30'
+        }`}>
+          <span className={`material-symbols-outlined text-lg ${liveEnabled ? 'text-[#ff4757]' : 'text-[#00d97e]'}`}>
+            {liveEnabled ? 'warning' : 'science'}
+          </span>
+          <span className={`text-xs font-bold uppercase tracking-wider ${liveEnabled ? 'text-[#ff4757]' : 'text-[#00d97e]'}`}>
+            {liveEnabled ? 'LIVE — real money' : 'Paper only'}
+          </span>
+          {liveEnabled && settings?.live_since && (
+            <span className="text-[10px] text-slate-500">since {settings.live_since}</span>
+          )}
+          <div className="ml-auto flex items-center gap-2">
+            <button
+              disabled={switching}
+              onClick={() => { setSwitchError(null); setShowSwitchDialog(true); }}
+              className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                liveEnabled ? 'bg-[#ff4757]' : 'bg-slate-600'
+              } ${switching ? 'opacity-50' : ''}`}
+            >
+              <span className={`inline-block h-4 w-4 rounded-full bg-white transition-transform ${
+                liveEnabled ? 'translate-x-6' : 'translate-x-1'
+              }`} />
+            </button>
+            <span className="text-[10px] text-slate-500 uppercase font-bold">{liveEnabled ? 'On' : 'Off'}</span>
+          </div>
         </div>
+
+        {/* Switch error */}
+        {switchError && (
+          <div className="bg-[#ff4757]/10 border border-[#ff4757]/30 rounded-xl px-4 py-2.5 text-[12px] text-[#ff4757]">
+            <span className="material-symbols-outlined text-[14px] align-middle mr-1">error</span>
+            {switchError}
+          </div>
+        )}
 
         {/* Summary cards */}
         {loading ? (
@@ -360,8 +664,9 @@ const Lev2xDashboard: React.FC = () => {
         {/* Sub-tabs */}
         <div className="flex items-center gap-1 border-b border-[#1e2430]">
           {([
-            { id: 'open' as const, label: 'Open', count: openTrades.length },
-            { id: 'history' as const, label: 'History', count: closedTrades.length },
+            { id: 'real' as const, label: 'Real Trades', count: liveTrades.length },
+            { id: 'open' as const, label: 'Paper Open', count: openTrades.length },
+            { id: 'history' as const, label: 'Paper History', count: closedTrades.length },
             { id: 'signals' as const, label: 'Signals', count: signals.length },
             { id: 'my-list' as const, label: 'My List', count: universeRows.length },
           ]).map(tab => (
@@ -387,7 +692,38 @@ const Lev2xDashboard: React.FC = () => {
           </div>
         ) : (
           <>
-            {/* Open */}
+            {/* Real Trades */}
+            {subTab === 'real' && (
+              liveTrades.length === 0 ? (
+                <div className="text-center py-16">
+                  <span className="material-symbols-outlined text-4xl text-slate-600 mb-2 block">account_balance</span>
+                  <div className="text-sm font-semibold text-slate-500">No live trades yet</div>
+                </div>
+              ) : (
+                <div className="overflow-x-auto rounded-xl border border-[#1e2430]">
+                  <table className="w-full text-left">
+                    <thead className="bg-[#0d1117]">
+                      <tr className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">
+                        <th className="py-2.5 px-3">Fund</th>
+                        <th className="py-2.5 px-3 text-right">Held</th>
+                        <th className="py-2.5 px-3 text-right">Avg Price</th>
+                        <th className="py-2.5 px-3 text-right">Cost</th>
+                        <th className="py-2.5 px-3 text-right">Now</th>
+                        <th className="py-2.5 px-3 text-right">Stop</th>
+                        <th className="py-2.5 px-3 text-right">Open P&L</th>
+                        <th className="py-2.5 px-3 text-right">Realized</th>
+                        <th className="py-2.5 px-3 text-center">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {liveTrades.map(t => <LiveTradeRow key={t.trade_id} trade={t} />)}
+                    </tbody>
+                  </table>
+                </div>
+              )
+            )}
+
+            {/* Paper Open */}
             {subTab === 'open' && (
               openTrades.length === 0 ? (
                 <div className="text-center py-16">
@@ -417,7 +753,7 @@ const Lev2xDashboard: React.FC = () => {
               )
             )}
 
-            {/* History */}
+            {/* Paper History */}
             {subTab === 'history' && (
               closedTrades.length === 0 ? (
                 <div className="text-center py-16">
@@ -522,6 +858,16 @@ const Lev2xDashboard: React.FC = () => {
           </>
         )}
       </div>
+
+      {/* Live switch dialog */}
+      {showSwitchDialog && (
+        <LiveSwitchDialog
+          currentlyOn={liveEnabled}
+          maxDollars={settings?.live_max_dollars ?? null}
+          onConfirm={handleToggleLive}
+          onCancel={() => setShowSwitchDialog(false)}
+        />
+      )}
     </div>
   );
 };
