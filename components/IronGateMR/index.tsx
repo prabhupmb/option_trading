@@ -255,7 +255,7 @@ const IronGateMRDashboard: React.FC<DashboardProps> = ({ onExecute, config: cfgP
   /* ── Stock-specific subtitle and paper line ── */
   const headerSubtitle = isStock
     ? (cfg.subtitle ?? 'Buy sharp dips (RSI2<10) above the 200-day; short spikes (RSI2>90) below it. Exit when price crosses the 5-day average. Stop 3\u00D7 ATR. Max 10 days.')
-    : 'Buy sharp dips (RSI2<10) above the 200-day; short spikes (RSI2>90) below it. Opens only when the 5-min SuperTrend agrees. Exit when price crosses the 5-day average. Stop 3x ATR. Max 10 days.';
+    : 'Buy sharp dips (RSI2<10) above the 200-day; short spikes (RSI2>90) below it. Skips stocks within 5% of the 200-day average. Opens only when the 5-min SuperTrend agrees. Exit when price crosses the 5-day average. Stop 3x ATR. Max 10 days.';
   const closedCount = history.length;
 
   /* ── Tab definitions ── */

@@ -15,12 +15,26 @@ const REASON_COLORS: Record<string, { bg: string; border: string; color: string 
   FILL_WINDOW_MISSED:  { bg: 'rgba(168,85,247,0.12)', border: 'rgba(168,85,247,0.4)', color: '#C084FC' },
   ST5_NOT_READY:       { bg: 'rgba(34,213,238,0.12)',  border: 'rgba(34,213,238,0.4)',  color: '#22D3EE' },
   ABOVE_SMA200:        { bg: 'rgba(168,85,247,0.12)', border: 'rgba(168,85,247,0.4)', color: '#C084FC' },
+  NEAR_SMA200:         { bg: 'rgba(245,158,11,0.12)', border: 'rgba(245,158,11,0.4)', color: '#FBBF24' },
 };
 
 const REASON_LABELS: Record<string, string> = {
   ST5_NOT_READY: '5-min SuperTrend never lined up',
   ABOVE_SMA200: 'Already above the 200-day average',
+  NEAR_SMA200: 'Too close to the 200-day average',
 };
+
+function parseDistPct(detail: string | null): string | null {
+  if (!detail) return null;
+  try {
+    const obj = JSON.parse(detail);
+    if (obj?.dist_pct != null) {
+      const pct = Number(obj.dist_pct);
+      return `${pct >= 0 ? '+' : ''}${pct.toFixed(1)}% away (needs more than 5%)`;
+    }
+  } catch { /* detail is plain text, not JSON */ }
+  return null;
+}
 
 export const SkipsTable: React.FC<Props> = ({ skips, loading }) => {
   if (loading) return <div style={{ textAlign: 'center', padding: 40, color: C.textMuted }}>Loading skips...</div>;
@@ -63,6 +77,10 @@ export const SkipsTable: React.FC<Props> = ({ skips, loading }) => {
                     fontSize: 9, fontWeight: 700, padding: '2px 8px', borderRadius: 4,
                     background: rStyle.bg, border: `1px solid ${rStyle.border}`, color: rStyle.color,
                   }}>{REASON_LABELS[s.reason] ?? s.reason}</span>
+                  {s.reason === 'NEAR_SMA200' && (() => {
+                    const dist = parseDistPct(s.detail);
+                    return dist ? <span style={{ marginLeft: 6, fontSize: 9, fontFamily: MONO, color: C.amber }}>{dist}</span> : null;
+                  })()}
                 </td>
                 <td style={{ padding: '8px 10px', color: C.textMuted, fontSize: 10, maxWidth: 300 }}>{s.detail ?? '-'}</td>
               </tr>
