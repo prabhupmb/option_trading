@@ -149,8 +149,8 @@ export const OpenPositionCard: React.FC<Props> = ({ pos, bars, tf, onTfChange, o
           <div style={{ fontSize: 10, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6, color: exitIsLoss ? C.amber : C.accentGreen }}>
             <span style={{ width: 16, height: 1, borderTop: `2px dashed ${exitIsLoss ? C.amber : C.accentGreen}`, display: 'inline-block' }} />
             {exitIsLoss
-              ? <>Exit line (SMA5) {fmt(exitLine)} — currently a <span style={{ color: C.accentRed, fontWeight: 800 }}>{exitPnlPct!.toFixed(1)}%</span> loss. Wait for SMA5 to improve.</>
-              : <>Exit line (SMA5) {fmt(exitLine)} — locks <span style={{ color: C.accentGreen, fontWeight: 800 }}>+{exitPnlPct!.toFixed(1)}%</span> profit</>
+              ? <>Exit line (SMA5) {fmt(exitLine)}: about <span style={{ color: C.accentRed, fontWeight: 800 }}>{exitPnlPct!.toFixed(1)}%</span> if it exits there. Moves daily.</>
+              : <>Exit line (SMA5) {fmt(exitLine)}: about <span style={{ color: C.accentGreen, fontWeight: 800 }}>+{exitPnlPct!.toFixed(1)}%</span> if it exits there. Moves daily.</>
             }
           </div>
         )}
