@@ -64,6 +64,7 @@ import MarketPulse from './components/MarketPulse';
 import StockMRAutoTab from './components/StockMRAuto';
 import Lev2xDashboard from './components/Lev2x';
 import WelcomeScreen from './components/WelcomeScreen';
+import UpgradeModal from './components/UpgradeModal';
 import MarketMoodBanner from './components/MarketMoodBanner';
 import { DMProvider } from './components/dm/DMProvider';
 import MessagesDrawer from './components/dm/MessagesDrawer';
@@ -477,6 +478,24 @@ const App: React.FC = () => {
     });
   }, [user?.id, disclaimerAccepted, role, verificationStatus]);
 
+  // Upgrade modal
+  const [upgradeOpen, setUpgradeOpen] = useState(false);
+  const showUpgradeForUser = isTrialUser && role !== 'admin' && accessLevel !== 'trade';
+
+  // Trial banner (dismissible, returns next day)
+  const [bannerDismissed, setBannerDismissed] = useState(() => {
+    const stored = localStorage.getItem('tk_trial_banner_dismissed');
+    if (!stored) return false;
+    // Returns next day
+    const today = new Date().toISOString().slice(0, 10);
+    return stored === today;
+  });
+  const showTrialBanner = showUpgradeForUser && (trialDaysLeft ?? 99) <= 5 && !bannerDismissed;
+  const dismissBanner = () => {
+    setBannerDismissed(true);
+    localStorage.setItem('tk_trial_banner_dismissed', new Date().toISOString().slice(0, 10));
+  };
+
   // Strategy filter
   const [activeTab, setActiveTab] = useState<string>('iron-gate-day');
   const selectedStrategy = ['iron-gate', 'iron-gate-day'].includes(activeTab) ? null : activeTab;
@@ -840,7 +859,7 @@ const App: React.FC = () => {
   return (
     <DMProvider userId={user?.id}>
     <div className="flex min-h-screen bg-white dark:bg-[#0a0712] transition-colors font-sans text-slate-900 dark:text-white">
-      <Navigation activeView={currentView} onNavigate={setCurrentView} user={user} onSignOut={signOut} role={role} accessLevel={accessLevel} trialDaysLeft={trialDaysLeft} isTrialUser={isTrialUser} />
+      <Navigation activeView={currentView} onNavigate={setCurrentView} user={user} onSignOut={signOut} role={role} accessLevel={accessLevel} trialDaysLeft={trialDaysLeft} isTrialUser={isTrialUser} onOpenUpgrade={showUpgradeForUser ? () => setUpgradeOpen(true) : undefined} />
       <MessagesDrawer />
       <AskAdminMascot />
 
@@ -848,6 +867,23 @@ const App: React.FC = () => {
         <AnnouncementBanner />
         <MarketMoodBanner />
         <MarketPulse isAdmin={role === 'admin'} userId={user?.id} />
+        {showTrialBanner && (
+          <div className="flex items-center justify-between gap-3 px-4 py-2 bg-amber-500/10 border-b border-amber-500/20 text-amber-400 text-xs font-bold">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="material-symbols-outlined text-sm">timer</span>
+              <span>Your trial ends in {trialDaysLeft} {trialDaysLeft === 1 ? 'day' : 'days'}. Upgrade to keep access.</span>
+              <button
+                onClick={() => setUpgradeOpen(true)}
+                className="px-3 py-1 rounded-lg bg-rh-green text-white text-[10px] font-black uppercase tracking-wide hover:bg-rh-green/90 transition-all"
+              >
+                Upgrade
+              </button>
+            </div>
+            <button onClick={dismissBanner} className="text-amber-500/60 hover:text-amber-400 transition-colors flex-shrink-0">
+              <span className="material-symbols-outlined text-sm">close</span>
+            </button>
+          </div>
+        )}
       {currentView === 'chat' ? (
         <div className="flex-1 overflow-hidden">
           <GroupChat />
@@ -1101,6 +1137,15 @@ const App: React.FC = () => {
           refresh();
         }}
         onNavigate={(view) => { setExecutingSignal(null); setCurrentView(view as View); }}
+      />
+
+      {/* Upgrade Modal */}
+      <UpgradeModal
+        open={upgradeOpen}
+        onClose={() => setUpgradeOpen(false)}
+        userId={user?.id}
+        userEmail={user?.email}
+        trialDaysLeft={trialDaysLeft}
       />
 
       {/* Quick Trade Modal */}

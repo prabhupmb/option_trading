@@ -16,9 +16,10 @@ interface NavigationProps {
   accessLevel?: AccessLevel;
   trialDaysLeft?: number;
   isTrialUser?: boolean;
+  onOpenUpgrade?: () => void;
 }
 
-const Navigation: React.FC<NavigationProps> = ({ activeView, onNavigate, user, onSignOut, role, accessLevel, trialDaysLeft, isTrialUser }) => {
+const Navigation: React.FC<NavigationProps> = ({ activeView, onNavigate, user, onSignOut, role, accessLevel, trialDaysLeft, isTrialUser, onOpenUpgrade }) => {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
 
@@ -131,7 +132,7 @@ const Navigation: React.FC<NavigationProps> = ({ activeView, onNavigate, user, o
         </div>
       </div>
 
-      {/* Trial Badge */}
+      {/* Trial Badge + Upgrade */}
       {isTrialUser && trialDaysLeft !== undefined && trialDaysLeft > 0 && (
         <div className={`mx-4 mt-4 px-3 py-2 rounded-xl border text-center ${trialDaysLeft <= 2 ? 'bg-red-500/10 border-red-500/20' : 'bg-amber-500/10 border-amber-500/20'}`}>
           <div className="flex items-center justify-center gap-2">
@@ -140,6 +141,14 @@ const Navigation: React.FC<NavigationProps> = ({ activeView, onNavigate, user, o
               Free trial: {trialDaysLeft} {trialDaysLeft === 1 ? 'day' : 'days'} left
             </span>
           </div>
+          {onOpenUpgrade && (
+            <button
+              onClick={onOpenUpgrade}
+              className="mt-2 w-full py-1.5 rounded-lg bg-rh-green hover:bg-rh-green/90 text-white text-[10px] font-black uppercase tracking-widest transition-all"
+            >
+              Upgrade — $5/month
+            </button>
+          )}
         </div>
       )}
 

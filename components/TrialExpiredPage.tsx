@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../services/supabase';
+import { PLAN, openStripe as openStripeCheckout } from '../services/billing';
 
 /* ── Colors (Iron Gate palette) ────────────────── */
 const C = {
@@ -15,21 +16,6 @@ const C = {
   amber: '#F59E0B',
   blue: '#3B82F6',
 } as const;
-
-/* ── Plan config ─────────────────────────────── */
-const PLAN = {
-  key: 'monthly',
-  label: 'TradingKarna Pro',
-  price: '$5',
-  regularPrice: '$15',
-  period: '/month',
-  features: [
-    'Full Signal Feed access',
-    'All scanners & screens',
-    'Cancel anytime',
-  ],
-  stripeLink: 'https://buy.stripe.com/fZu9AL48i4Rf5Ccd5cb3q01',
-};
 
 /* ── Upgrade request interface ───────────────── */
 interface UpgradeReq {
@@ -74,8 +60,6 @@ const TrialExpiredPage: React.FC<Props> = ({ onSignOut, userEmail, userId, fullN
   const [sendError, setSendError] = useState('');
   const [editingNote, setEditingNote] = useState(false);
   const [noteText, setNoteText] = useState('');
-  const selectedPlan = PLAN.key;
-
   /* ── Fetch latest request ──────────────────── */
   const fetchRequest = useCallback(async () => {
     if (!userId) { setLoading(false); return; }
@@ -144,7 +128,7 @@ const TrialExpiredPage: React.FC<Props> = ({ onSignOut, userEmail, userId, fullN
         email: userEmail || null,
         full_name: fullName || null,
         current_level: 'signal',
-        requested_level: selectedPlan || 'trade',
+        requested_level: 'trade',
         request_source: 'trial_expired_v2',
         message: fullMsg,
         status: 'pending',
@@ -172,12 +156,7 @@ const TrialExpiredPage: React.FC<Props> = ({ onSignOut, userEmail, userId, fullN
   };
 
   /* ── Open Stripe checkout ──────────────────── */
-  const openStripe = () => {
-    const url = new URL(PLAN.stripeLink);
-    if (userId) url.searchParams.set('client_reference_id', userId);
-    if (userEmail) url.searchParams.set('prefilled_email', userEmail);
-    window.open(url.toString(), '_blank');
-  };
+  const openStripe = () => openStripeCheckout(userId, userEmail);
 
   /* ── Derive request state ──────────────────── */
   const reqStatus = request?.status;

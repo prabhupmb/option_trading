@@ -2,11 +2,13 @@ import React, { useState } from 'react';
 import { UserProfile, UserRole, AccessLevel } from '../types';
 import { useAuth } from '../services/useAuth';
 import BrokerSettings from './settings/BrokerSettings';
+import UpgradeModal from './UpgradeModal';
 
 const UserProfilePage: React.FC = () => {
-    const { user, role, accessLevel, verificationData } = useAuth();
+    const { user, role, accessLevel, verificationData, trialDaysLeft } = useAuth();
     const [requesting, setRequesting] = useState(false);
     const [message, setMessage] = useState('');
+    const [upgradeOpen, setUpgradeOpen] = useState(false);
 
     const handleUpgradeRequest = async (type: 'trade' | 'live') => {
         setRequesting(true);
@@ -96,12 +98,11 @@ const UserProfilePage: React.FC = () => {
                         <div className="space-y-3">
                             {accessLevel === 'signal' && (
                                 <button
-                                    onClick={() => handleUpgradeRequest('trade')}
-                                    disabled={requesting}
+                                    onClick={() => setUpgradeOpen(true)}
                                     className="w-full bg-rh-green hover:bg-rh-green/90 text-white font-bold py-3 rounded-xl transition-all shadow-lg shadow-rh-green/20 active:scale-[0.98] flex items-center justify-center gap-2"
                                 >
                                     <span className="material-symbols-outlined">upgrade</span>
-                                    {requesting ? 'Sending...' : 'Request Upgrade to Trade'}
+                                    Upgrade — $5/month
                                 </button>
                             )}
 
@@ -120,7 +121,7 @@ const UserProfilePage: React.FC = () => {
                                 <p className="text-center text-xs font-bold text-rh-green animate-in fade-in bg-rh-green/10 py-2 rounded-lg">{message}</p>
                             )}
 
-                            {!message && (accessLevel === 'signal' || accessLevel === 'paper') && (
+                            {!message && accessLevel === 'paper' && (
                                 <p className="text-center text-[10px] text-slate-400">
                                     Requests are reviewed by admins within 24 hours.
                                 </p>
@@ -132,6 +133,14 @@ const UserProfilePage: React.FC = () => {
 
             {/* Broker Settings Section */}
             <BrokerSettings />
+
+            <UpgradeModal
+                open={upgradeOpen}
+                onClose={() => setUpgradeOpen(false)}
+                userId={user?.id}
+                userEmail={user?.email}
+                trialDaysLeft={trialDaysLeft}
+            />
         </div>
     );
 };
