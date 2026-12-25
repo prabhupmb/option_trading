@@ -65,6 +65,7 @@ import StockMRAutoTab from './components/StockMRAuto';
 import Lev2xDashboard from './components/Lev2x';
 import WelcomeScreen from './components/WelcomeScreen';
 import UpgradeModal from './components/UpgradeModal';
+import { pollForUpgrade } from './services/billing';
 import MarketMoodBanner from './components/MarketMoodBanner';
 import { DMProvider } from './components/dm/DMProvider';
 import MessagesDrawer from './components/dm/MessagesDrawer';
@@ -496,6 +497,31 @@ const App: React.FC = () => {
     localStorage.setItem('tk_trial_banner_dismissed', new Date().toISOString().slice(0, 10));
   };
 
+  // PayPal return handler
+  const [paypalReturn, setPaypalReturn] = useState<'success' | 'cancelled' | 'upgraded' | 'timeout' | null>(null);
+  const paypalPollCleanup = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const pp = params.get('paypal');
+    if (pp === 'success' || pp === 'cancelled') {
+      setPaypalReturn(pp);
+      // Remove paypal param from URL
+      params.delete('paypal');
+      const clean = params.toString();
+      window.history.replaceState({}, '', window.location.pathname + (clean ? `?${clean}` : ''));
+      // Start polling for success
+      if (pp === 'success' && user?.email) {
+        paypalPollCleanup.current?.();
+        paypalPollCleanup.current = pollForUpgrade(
+          user.email,
+          () => setPaypalReturn('upgraded'),
+          () => setPaypalReturn('timeout'),
+        );
+      }
+    }
+    return () => { paypalPollCleanup.current?.(); };
+  }, [user?.email]);
+
   // Strategy filter
   const [activeTab, setActiveTab] = useState<string>('iron-gate-day');
   const selectedStrategy = ['iron-gate', 'iron-gate-day'].includes(activeTab) ? null : activeTab;
@@ -826,6 +852,61 @@ const App: React.FC = () => {
   // Access Denied
   if (verificationStatus === 'denied') {
     return <AccessDeniedPage onSignOut={signOut} userEmail={verificationData.email || user?.email || undefined} message={verificationData.message} />;
+  }
+
+  // PayPal return overlay (for both trial and trial-expired users)
+  if (paypalReturn && paypalReturn !== null) {
+    const ppContent = paypalReturn === 'upgraded' ? (
+      <div style={{ textAlign: 'center' }}>
+        <div style={{ width: 64, height: 64, borderRadius: '50%', margin: '0 auto 20px', background: 'rgba(34,197,94,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <span className="material-symbols-outlined" style={{ color: '#22C55E', fontSize: 36 }}>check_circle</span>
+        </div>
+        <div style={{ fontSize: 20, fontWeight: 900, color: '#22C55E', marginBottom: 8 }}>You're upgraded!</div>
+        <div style={{ fontSize: 13, color: '#7A8C8C', marginBottom: 24 }}>Welcome to TradingKarna Pro.</div>
+        <button onClick={() => window.location.reload()} style={{ width: '100%', padding: '14px 0', borderRadius: 10, border: 'none', cursor: 'pointer', background: '#22C55E', color: '#000', fontSize: 14, fontWeight: 800 }}>Reload</button>
+      </div>
+    ) : paypalReturn === 'cancelled' ? (
+      <div style={{ textAlign: 'center' }}>
+        <div style={{ width: 64, height: 64, borderRadius: '50%', margin: '0 auto 20px', background: 'rgba(245,158,11,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <span className="material-symbols-outlined" style={{ color: '#F59E0B', fontSize: 36 }}>cancel</span>
+        </div>
+        <div style={{ fontSize: 18, fontWeight: 900, color: '#F59E0B', marginBottom: 8 }}>PayPal checkout was cancelled</div>
+        <div style={{ fontSize: 13, color: '#7A8C8C', marginBottom: 24 }}>You have not been charged.</div>
+        <button onClick={() => setPaypalReturn(null)} style={{ width: '100%', padding: '14px 0', borderRadius: 10, border: 'none', cursor: 'pointer', background: '#1F2A2A', color: '#E0F0E0', fontSize: 14, fontWeight: 800 }}>Continue</button>
+      </div>
+    ) : paypalReturn === 'timeout' ? (
+      <div style={{ textAlign: 'center' }}>
+        <div style={{ width: 64, height: 64, borderRadius: '50%', margin: '0 auto 20px', background: 'rgba(59,130,246,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <span className="material-symbols-outlined" style={{ color: '#3B82F6', fontSize: 36 }}>schedule</span>
+        </div>
+        <div style={{ fontSize: 18, fontWeight: 900, color: '#E0F0E0', marginBottom: 8 }}>Your payment is still processing</div>
+        <div style={{ fontSize: 13, color: '#7A8C8C', marginBottom: 24, lineHeight: 1.6 }}>Your account will unlock automatically. Use Chat with Admin if it takes longer than an hour.</div>
+        <div style={{ display: 'flex', gap: 10, flexDirection: 'column' }}>
+          <button onClick={() => setPaypalReturn(null)} style={{ width: '100%', padding: '14px 0', borderRadius: 10, border: 'none', cursor: 'pointer', background: '#1F2A2A', color: '#E0F0E0', fontSize: 14, fontWeight: 800 }}>Continue</button>
+          <button onClick={() => { setPaypalReturn(null); window.dispatchEvent(new CustomEvent('open-ask-admin')); }} style={{ width: '100%', padding: '12px 0', borderRadius: 10, border: '1px solid rgba(5,150,105,0.4)', background: 'rgba(5,150,105,0.08)', color: '#34D399', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+            <span className="material-symbols-outlined" style={{ fontSize: 16 }}>chat</span>Chat with Admin
+          </button>
+        </div>
+      </div>
+    ) : (
+      /* success — polling */
+      <div style={{ textAlign: 'center' }}>
+        <div style={{ width: 64, height: 64, borderRadius: '50%', margin: '0 auto 20px', background: 'rgba(59,130,246,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <span className="material-symbols-outlined" style={{ color: '#3B82F6', fontSize: 36, animation: 'spin 1.5s linear infinite' }}>progress_activity</span>
+        </div>
+        <div style={{ fontSize: 18, fontWeight: 900, color: '#E0F0E0', marginBottom: 8 }}>Confirming your PayPal payment...</div>
+        <div style={{ fontSize: 13, color: '#7A8C8C' }}>This usually takes a few seconds.</div>
+      </div>
+    );
+
+    return (
+      <div style={{ minHeight: '100vh', background: '#0D1414', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, fontFamily: 'Inter, sans-serif', color: '#E0F0E0' }}>
+        <style>{`@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }`}</style>
+        <div style={{ background: '#131C1C', border: '1px solid #1F2A2A', borderRadius: 16, padding: '40px 28px', maxWidth: 440, width: '100%' }}>
+          {ppContent}
+        </div>
+      </div>
+    );
   }
 
   // Trial Expired

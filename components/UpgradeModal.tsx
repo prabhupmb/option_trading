@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { PLAN, openStripe, pollForUpgrade } from '../services/billing';
+import { PLAN, openStripe, pollForUpgrade, isPaypalVisible, startPaypal } from '../services/billing';
 
 interface Props {
   open: boolean;
@@ -11,14 +11,18 @@ interface Props {
 
 const UpgradeModal: React.FC<Props> = ({ open, onClose, userId, userEmail, trialDaysLeft }) => {
   const [upgraded, setUpgraded] = useState(false);
+  const [paypalBusy, setPaypalBusy] = useState(false);
+  const [payError, setPayError] = useState('');
   const pollCleanup = useRef<(() => void) | null>(null);
+  const showPaypal = isPaypalVisible();
 
-  // Cleanup polling on unmount or close
   useEffect(() => {
     if (!open) {
       pollCleanup.current?.();
       pollCleanup.current = null;
       setUpgraded(false);
+      setPaypalBusy(false);
+      setPayError('');
     }
   }, [open]);
 
@@ -28,11 +32,26 @@ const UpgradeModal: React.FC<Props> = ({ open, onClose, userId, userEmail, trial
 
   if (!open) return null;
 
-  const handleUpgrade = () => {
-    openStripe(userId, userEmail);
-    // Start polling after checkout opens
+  const startPolling = () => {
     if (userEmail && !pollCleanup.current) {
       pollCleanup.current = pollForUpgrade(userEmail, () => setUpgraded(true));
+    }
+  };
+
+  const handleCard = () => {
+    setPayError('');
+    openStripe(userId, userEmail);
+    startPolling();
+  };
+
+  const handlePaypal = async () => {
+    setPayError('');
+    setPaypalBusy(true);
+    try {
+      await startPaypal();
+    } catch (e: any) {
+      setPayError(e.message || "PayPal isn't available right now. Please pay by card.");
+      setPaypalBusy(false);
     }
   };
 
@@ -40,6 +59,8 @@ const UpgradeModal: React.FC<Props> = ({ open, onClose, userId, userEmail, trial
     onClose();
     window.dispatchEvent(new CustomEvent('open-ask-admin'));
   };
+
+  const busy = paypalBusy;
 
   if (upgraded) {
     return (
@@ -124,19 +145,46 @@ const UpgradeModal: React.FC<Props> = ({ open, onClose, userId, userEmail, trial
           </div>
         </div>
 
-        {/* Upgrade button */}
+        {/* Pay with card */}
         <button
-          onClick={handleUpgrade}
+          onClick={handleCard}
+          disabled={busy}
           style={{
-            width: '100%', padding: '13px 0', borderRadius: 10, border: 'none', cursor: 'pointer',
+            width: '100%', padding: '13px 0', borderRadius: 10, border: 'none',
+            cursor: busy ? 'wait' : 'pointer',
             background: '#22C55E', color: '#000', fontSize: 14, fontWeight: 800,
             letterSpacing: '0.02em', transition: 'opacity 0.15s',
+            opacity: busy ? 0.5 : 1,
           }}
-          onMouseEnter={e => (e.currentTarget.style.opacity = '0.85')}
-          onMouseLeave={e => (e.currentTarget.style.opacity = '1')}
+          onMouseEnter={e => { if (!busy) e.currentTarget.style.opacity = '0.85'; }}
+          onMouseLeave={e => { e.currentTarget.style.opacity = busy ? '0.5' : '1'; }}
         >
-          Upgrade — {PLAN.price}{PLAN.period}
+          {busy ? 'Opening PayPal...' : `Pay with card \u2014 ${PLAN.price}${PLAN.period}`}
         </button>
+
+        {/* Pay with PayPal */}
+        {showPaypal && (
+          <button
+            onClick={handlePaypal}
+            disabled={busy}
+            style={{
+              width: '100%', padding: '13px 0', borderRadius: 10, border: 'none',
+              cursor: busy ? 'wait' : 'pointer',
+              background: '#FFC439', color: '#000', fontSize: 14, fontWeight: 800,
+              letterSpacing: '0.02em', transition: 'opacity 0.15s',
+              opacity: busy ? 0.5 : 1,
+            }}
+            onMouseEnter={e => { if (!busy) e.currentTarget.style.opacity = '0.85'; }}
+            onMouseLeave={e => { e.currentTarget.style.opacity = busy ? '0.5' : '1'; }}
+          >
+            {busy ? 'Opening PayPal...' : `Pay with PayPal \u2014 ${PLAN.price}${PLAN.period}`}
+          </button>
+        )}
+
+        {/* Error */}
+        {payError && (
+          <div style={{ fontSize: 11, color: '#EF4444', textAlign: 'center' }}>{payError}</div>
+        )}
 
         {/* Chat with Admin */}
         <button

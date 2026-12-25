@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '../services/supabase';
-import { PLAN, openStripe as openStripeCheckout } from '../services/billing';
+import { PLAN, openStripe as openStripeCheckout, pollForUpgrade, isPaypalVisible, startPaypal } from '../services/billing';
 
 /* ── Colors (Iron Gate palette) ────────────────── */
 const C = {
@@ -60,6 +60,11 @@ const TrialExpiredPage: React.FC<Props> = ({ onSignOut, userEmail, userId, fullN
   const [sendError, setSendError] = useState('');
   const [editingNote, setEditingNote] = useState(false);
   const [noteText, setNoteText] = useState('');
+  const [upgraded, setUpgraded] = useState(false);
+  const [paypalBusy, setPaypalBusy] = useState(false);
+  const [payError, setPayError] = useState('');
+  const pollCleanup = useRef<(() => void) | null>(null);
+  const showPaypal = isPaypalVisible();
   /* ── Fetch latest request ──────────────────── */
   const fetchRequest = useCallback(async () => {
     if (!userId) { setLoading(false); return; }
@@ -155,8 +160,33 @@ const TrialExpiredPage: React.FC<Props> = ({ onSignOut, userEmail, userId, fullN
     setSending(false);
   };
 
+  /* ── Cleanup poll on unmount ──────────────── */
+  useEffect(() => { return () => { pollCleanup.current?.(); }; }, []);
+
+  const startPolling = () => {
+    if (userEmail && !pollCleanup.current) {
+      pollCleanup.current = pollForUpgrade(userEmail, () => setUpgraded(true));
+    }
+  };
+
   /* ── Open Stripe checkout ──────────────────── */
-  const openStripe = () => openStripeCheckout(userId, userEmail);
+  const openStripe = () => {
+    setPayError('');
+    openStripeCheckout(userId, userEmail);
+    startPolling();
+  };
+
+  /* ── Open PayPal checkout ──────────────────── */
+  const handlePaypal = async () => {
+    setPayError('');
+    setPaypalBusy(true);
+    try {
+      await startPaypal();
+    } catch (e: any) {
+      setPayError(e.message || "PayPal isn't available right now. Please pay by card.");
+      setPaypalBusy(false);
+    }
+  };
 
   /* ── Derive request state ──────────────────── */
   const reqStatus = request?.status;
@@ -164,6 +194,39 @@ const TrialExpiredPage: React.FC<Props> = ({ onSignOut, userEmail, userId, fullN
   const isApproved = reqStatus === 'approved' || reqStatus === 'paid';
   const isDeclined = reqStatus === 'rejected' || reqStatus === 'declined';
   const showRequestForm = !request || isDeclined;
+
+  if (upgraded) {
+    return (
+      <div style={{
+        minHeight: '100vh', background: C.pageBg, color: C.textPrimary,
+        fontFamily: 'Inter, sans-serif', display: 'flex', flexDirection: 'column',
+        alignItems: 'center', justifyContent: 'center', padding: '40px 16px',
+      }}>
+        <div style={{
+          background: C.cardBg, border: `1px solid ${C.cardBorder}`, borderRadius: 16,
+          padding: '40px 32px', maxWidth: 420, width: '100%', textAlign: 'center',
+        }}>
+          <div style={{
+            width: 64, height: 64, borderRadius: '50%', margin: '0 auto 20px',
+            background: 'rgba(34,197,94,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center',
+          }}>
+            <span className="material-symbols-outlined" style={{ color: C.accentGreen, fontSize: 36 }}>check_circle</span>
+          </div>
+          <div style={{ fontSize: 20, fontWeight: 900, color: C.accentGreen, marginBottom: 8 }}>You're upgraded!</div>
+          <div style={{ fontSize: 13, color: C.textSecondary, marginBottom: 24 }}>Welcome to TradingKarna Pro.</div>
+          <button
+            onClick={() => window.location.reload()}
+            style={{
+              width: '100%', padding: '14px 0', borderRadius: 10, border: 'none', cursor: 'pointer',
+              background: C.accentGreen, color: '#000', fontSize: 14, fontWeight: 800,
+            }}
+          >
+            Reload
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div style={{
@@ -222,17 +285,41 @@ const TrialExpiredPage: React.FC<Props> = ({ onSignOut, userEmail, userId, fullN
           </div>
           <button
             onClick={openStripe}
+            disabled={paypalBusy}
             style={{
-              width: '100%', padding: '14px 0', borderRadius: 10, border: 'none', cursor: 'pointer',
+              width: '100%', padding: '14px 0', borderRadius: 10, border: 'none',
+              cursor: paypalBusy ? 'wait' : 'pointer',
               background: C.accentGreen, color: '#000',
               fontSize: 14, fontWeight: 800, letterSpacing: '0.02em',
               transition: 'opacity 0.15s',
+              opacity: paypalBusy ? 0.5 : 1,
             }}
-            onMouseEnter={e => (e.currentTarget.style.opacity = '0.85')}
-            onMouseLeave={e => (e.currentTarget.style.opacity = '1')}
+            onMouseEnter={e => { if (!paypalBusy) e.currentTarget.style.opacity = '0.85'; }}
+            onMouseLeave={e => { e.currentTarget.style.opacity = paypalBusy ? '0.5' : '1'; }}
           >
-            Upgrade — {PLAN.price}{PLAN.period}
+            {paypalBusy ? 'Opening PayPal...' : `Pay with card \u2014 ${PLAN.price}${PLAN.period}`}
           </button>
+          {showPaypal && (
+            <button
+              onClick={handlePaypal}
+              disabled={paypalBusy}
+              style={{
+                width: '100%', padding: '14px 0', borderRadius: 10, border: 'none',
+                cursor: paypalBusy ? 'wait' : 'pointer',
+                background: '#FFC439', color: '#000',
+                fontSize: 14, fontWeight: 800, letterSpacing: '0.02em',
+                transition: 'opacity 0.15s',
+                opacity: paypalBusy ? 0.5 : 1,
+              }}
+              onMouseEnter={e => { if (!paypalBusy) e.currentTarget.style.opacity = '0.85'; }}
+              onMouseLeave={e => { e.currentTarget.style.opacity = paypalBusy ? '0.5' : '1'; }}
+            >
+              {paypalBusy ? 'Opening PayPal...' : `Pay with PayPal \u2014 ${PLAN.price}${PLAN.period}`}
+            </button>
+          )}
+          {payError && (
+            <div style={{ fontSize: 11, color: C.accentRed, textAlign: 'center' }}>{payError}</div>
+          )}
         </div>
 
         {/* ── 3. Divider ─────────────────────────── */}
