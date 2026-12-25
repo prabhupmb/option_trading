@@ -50,11 +50,14 @@ const PlanCard: React.FC<Props> = ({ onCard, onPaypal, showPaypal, paypalBusy, e
             Introductory price
           </span>
         </div>
-        <div style={{ display: 'flex', alignItems: 'baseline', gap: 3 }}>
-          <span style={{ fontSize: 30, fontWeight: 900, fontFamily: "'JetBrains Mono', monospace", color: C.textPrimary }}>
-            {PLAN.price}
-          </span>
-          <span style={{ fontSize: 12, color: C.textMuted }}>{PLAN.period}</span>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 2 }}>
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: 3 }}>
+            <span style={{ fontSize: 30, fontWeight: 900, fontFamily: "'JetBrains Mono', monospace", color: C.textPrimary }}>
+              {PLAN.price}
+            </span>
+            <span style={{ fontSize: 12, color: C.textMuted }}>{PLAN.period}</span>
+          </div>
+          <span style={{ fontSize: 10, color: C.textMuted }}>Planned regular price {PLAN.regularPrice}/month</span>
         </div>
       </div>
 

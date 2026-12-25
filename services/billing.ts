@@ -12,7 +12,7 @@ export const PLAN = {
     'Cancel anytime',
   ],
   stripeLink: 'https://buy.stripe.com/fZu9AL48i4Rf5Ccd5cb3q01',
-  paypalEnabled: false,
+  paypalEnabled: true,
   paypalCreateUrl: 'https://prabhupadala01.app.n8n.cloud/webhook/tk-paypal-create',
 };
 
