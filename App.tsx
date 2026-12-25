@@ -65,7 +65,7 @@ import StockMRAutoTab from './components/StockMRAuto';
 import Lev2xDashboard from './components/Lev2x';
 import WelcomeScreen from './components/WelcomeScreen';
 import UpgradeModal from './components/UpgradeModal';
-import { pollForUpgrade } from './services/billing';
+import { pollForUpgrade, isPaypalVisible } from './services/billing';
 import MarketMoodBanner from './components/MarketMoodBanner';
 import { DMProvider } from './components/dm/DMProvider';
 import MessagesDrawer from './components/dm/MessagesDrawer';
@@ -497,30 +497,39 @@ const App: React.FC = () => {
     localStorage.setItem('tk_trial_banner_dismissed', new Date().toISOString().slice(0, 10));
   };
 
-  // PayPal return handler
-  const [paypalReturn, setPaypalReturn] = useState<'success' | 'cancelled' | 'upgraded' | 'timeout' | null>(null);
-  const paypalPollCleanup = useRef<(() => void) | null>(null);
-  useEffect(() => {
+  // Remember ?paytest=1 before auth redirect can strip it
+  useEffect(() => { isPaypalVisible(); }, []);
+
+  // PayPal return handler — split into two effects
+  const [paypalReturn, setPaypalReturn] = useState<'success' | 'cancelled' | 'upgraded' | 'timeout' | null>(() => {
     const params = new URLSearchParams(window.location.search);
     const pp = params.get('paypal');
     if (pp === 'success' || pp === 'cancelled') {
-      setPaypalReturn(pp);
-      // Remove paypal param from URL
       params.delete('paypal');
       const clean = params.toString();
       window.history.replaceState({}, '', window.location.pathname + (clean ? `?${clean}` : ''));
-      // Start polling for success
-      if (pp === 'success' && user?.email) {
-        paypalPollCleanup.current?.();
-        paypalPollCleanup.current = pollForUpgrade(
-          user.email,
-          () => setPaypalReturn('upgraded'),
-          () => setPaypalReturn('timeout'),
-        );
-      }
+      return pp;
     }
-    return () => { paypalPollCleanup.current?.(); };
-  }, [user?.email]);
+    return null;
+  });
+  const paypalPollCleanup = useRef<(() => void) | null>(null);
+
+  // Start polling once email is available
+  useEffect(() => {
+    if (paypalReturn !== 'success') return;
+    if (user?.email) {
+      paypalPollCleanup.current?.();
+      paypalPollCleanup.current = pollForUpgrade(
+        user.email,
+        () => setPaypalReturn('upgraded'),
+        () => setPaypalReturn('timeout'),
+      );
+      return () => { paypalPollCleanup.current?.(); paypalPollCleanup.current = null; };
+    }
+    // No email yet — give auth 15s to load, then timeout
+    const timer = setTimeout(() => setPaypalReturn('timeout'), 15_000);
+    return () => clearTimeout(timer);
+  }, [paypalReturn, user?.email]);
 
   // Strategy filter
   const [activeTab, setActiveTab] = useState<string>('iron-gate-day');
