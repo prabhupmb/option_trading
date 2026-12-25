@@ -4,8 +4,9 @@ import { UserProfile, UserRole, AccessLevel } from '../types';
 import type { User } from '@supabase/supabase-js';
 import AdminMissedTrades from './AdminMissedTrades';
 import AdminMascotFAQ from './AdminMascotFAQ';
+import AdminScorecard from './AdminScorecard';
 
-type AdminTab = 'overview' | 'missed-trades' | 'mascot-faq';
+type AdminTab = 'overview' | 'missed-trades' | 'mascot-faq' | 'scorecard';
 
 
 const WEBHOOK_APPROVE_USER = import.meta.env.VITE_WEBHOOK_APPROVE_USER || 'https://prabhupadala01.app.n8n.cloud/webhook/approve-user';
@@ -427,6 +428,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ currentUser }) => {
                 {([
                     { id: 'overview' as AdminTab, label: 'Overview', icon: 'dashboard' },
                     { id: 'missed-trades' as AdminTab, label: 'Missed Trades', icon: 'search_off' },
+                    { id: 'scorecard' as AdminTab, label: 'Scorecard', icon: 'scoreboard' },
                     { id: 'mascot-faq' as AdminTab, label: 'Mascot FAQ', icon: 'psychology' },
                 ]).map(tab => (
                     <button
@@ -445,6 +447,8 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ currentUser }) => {
 
             {adminTab === 'missed-trades' ? (
                 <AdminMissedTrades />
+            ) : adminTab === 'scorecard' ? (
+                <AdminScorecard />
             ) : adminTab === 'mascot-faq' ? (
                 <AdminMascotFAQ />
             ) : (
