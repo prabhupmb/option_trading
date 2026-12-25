@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '../services/supabase';
-import { PLAN, openStripe as openStripeCheckout, pollForUpgrade, isPaypalVisible, startPaypal } from '../services/billing';
+import { openStripe as openStripeCheckout, pollForUpgrade, isPaypalVisible, startPaypal } from '../services/billing';
+import PlanCard from './PlanCard';
 
 /* ── Colors (Iron Gate palette) ────────────────── */
 const C = {
@@ -256,74 +257,18 @@ const TrialExpiredPage: React.FC<Props> = ({ onSignOut, userEmail, userId, fullN
         </div>
 
         {/* ── 2. Plan card ────────────────────────── */}
-        <div style={{
-          background: C.cardBg, border: `1px solid ${C.cardBorder}`,
-          borderRadius: 14, padding: '24px 20px',
-          display: 'flex', flexDirection: 'column', gap: 16,
-        }}>
-          <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-            <div style={{ fontSize: 14, fontWeight: 800, color: C.textPrimary, letterSpacing: '-0.01em' }}>
-              {PLAN.label}
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 2 }}>
-              <div style={{ display: 'flex', alignItems: 'baseline', gap: 4 }}>
-                <span style={{ fontSize: 32, fontWeight: 900, fontFamily: 'JetBrains Mono, monospace', color: C.textPrimary }}>
-                  {PLAN.price}
-                </span>
-                <span style={{ fontSize: 13, color: C.textMuted }}>{PLAN.period}</span>
-              </div>
-              <span style={{ fontSize: 10, fontWeight: 700, color: C.amber, textTransform: 'uppercase', letterSpacing: '0.04em' }}>Introductory price</span>
-              <span style={{ fontSize: 10, color: C.textMuted }}>Planned regular price {PLAN.regularPrice}/month</span>
-            </div>
-          </div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 20px' }}>
-            {PLAN.features.map(f => (
-              <span key={f} style={{ fontSize: 12, color: C.textSecondary, display: 'flex', alignItems: 'center', gap: 6 }}>
-                <span style={{ color: C.accentGreen, fontSize: 14 }}>{'\u2713'}</span>{f}
-              </span>
-            ))}
-          </div>
-          <button
-            onClick={openStripe}
-            disabled={paypalBusy}
-            style={{
-              width: '100%', padding: '14px 0', borderRadius: 10, border: 'none',
-              cursor: paypalBusy ? 'wait' : 'pointer',
-              background: C.accentGreen, color: '#000',
-              fontSize: 14, fontWeight: 800, letterSpacing: '0.02em',
-              transition: 'opacity 0.15s',
-              opacity: paypalBusy ? 0.5 : 1,
-            }}
-            onMouseEnter={e => { if (!paypalBusy) e.currentTarget.style.opacity = '0.85'; }}
-            onMouseLeave={e => { e.currentTarget.style.opacity = paypalBusy ? '0.5' : '1'; }}
-          >
-            {paypalBusy ? 'Opening PayPal...' : `Pay with card \u2014 ${PLAN.price}${PLAN.period}`}
-          </button>
-          {showPaypal && (
-            <button
-              onClick={handlePaypal}
-              disabled={paypalBusy}
-              style={{
-                width: '100%', padding: '14px 0', borderRadius: 10, border: 'none',
-                cursor: paypalBusy ? 'wait' : 'pointer',
-                background: '#FFC439', color: '#000',
-                fontSize: 14, fontWeight: 800, letterSpacing: '0.02em',
-                transition: 'opacity 0.15s',
-                opacity: paypalBusy ? 0.5 : 1,
-              }}
-              onMouseEnter={e => { if (!paypalBusy) e.currentTarget.style.opacity = '0.85'; }}
-              onMouseLeave={e => { e.currentTarget.style.opacity = paypalBusy ? '0.5' : '1'; }}
-            >
-              {paypalBusy ? 'Opening PayPal...' : `Pay with PayPal \u2014 ${PLAN.price}${PLAN.period}`}
-            </button>
-          )}
-          {payError && (
-            <div style={{ fontSize: 11, color: C.accentRed, textAlign: 'center' }}>{payError}</div>
-          )}
+        <div style={{ display: 'flex', justifyContent: 'center' }}>
+          <PlanCard
+            onCard={openStripe}
+            onPaypal={handlePaypal}
+            showPaypal={showPaypal}
+            paypalBusy={paypalBusy}
+            error={payError}
+          />
         </div>
 
         {/* ── 3. Divider ─────────────────────────── */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+        <div style={{ maxWidth: 400, width: '100%', margin: '0 auto', display: 'flex', alignItems: 'center', gap: 16 }}>
           <div style={{ flex: 1, height: 1, background: C.cardBorder }} />
           <span style={{ fontSize: 11, fontWeight: 700, color: C.textMuted, textTransform: 'uppercase', letterSpacing: '0.08em', whiteSpace: 'nowrap' }}>
             or talk to the admin
@@ -332,7 +277,7 @@ const TrialExpiredPage: React.FC<Props> = ({ onSignOut, userEmail, userId, fullN
         </div>
 
         {/* ── 4. Request card ────────────────────── */}
-        <div style={{ background: C.cardBg, border: `1px solid ${C.cardBorder}`, borderRadius: 14, padding: '20px 22px' }}>
+        <div style={{ background: C.cardBg, border: `1px solid ${C.cardBorder}`, borderRadius: 14, padding: '20px 22px', maxWidth: 400, width: '100%', margin: '0 auto' }}>
 
           {loading ? (
             <div style={{ textAlign: 'center', padding: 20, color: C.textMuted, fontSize: 12 }}>Loading...</div>
@@ -524,7 +469,7 @@ const TrialExpiredPage: React.FC<Props> = ({ onSignOut, userEmail, userId, fullN
         <button
           onClick={() => window.dispatchEvent(new CustomEvent('open-ask-admin'))}
           style={{
-            width: '100%', padding: '14px 0', borderRadius: 12,
+            maxWidth: 400, width: '100%', margin: '0 auto', padding: '14px 0', borderRadius: 12,
             border: '1px solid rgba(5,150,105,0.4)', background: 'rgba(5,150,105,0.08)',
             color: '#34D399', fontSize: 13, fontWeight: 700, cursor: 'pointer',
             display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,

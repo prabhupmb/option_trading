@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { PLAN, openStripe, pollForUpgrade, isPaypalVisible, startPaypal } from '../services/billing';
+import { openStripe, pollForUpgrade, isPaypalVisible, startPaypal } from '../services/billing';
+import PlanCard from './PlanCard';
 
 interface Props {
   open: boolean;
@@ -60,8 +61,6 @@ const UpgradeModal: React.FC<Props> = ({ open, onClose, userId, userEmail, trial
     window.dispatchEvent(new CustomEvent('open-ask-admin'));
   };
 
-  const busy = paypalBusy;
-
   if (upgraded) {
     return (
       <div style={{
@@ -103,7 +102,7 @@ const UpgradeModal: React.FC<Props> = ({ open, onClose, userId, userEmail, trial
     }} onClick={onClose}>
       <div onClick={e => e.stopPropagation()} style={{
         background: '#131C1C', border: '1px solid #1F2A2A', borderRadius: 16,
-        padding: '28px 24px', maxWidth: 440, width: '100%',
+        padding: '28px 24px', maxWidth: 400, width: '100%',
         display: 'flex', flexDirection: 'column', gap: 16,
       }}>
         {/* Close */}
@@ -121,70 +120,14 @@ const UpgradeModal: React.FC<Props> = ({ open, onClose, userId, userEmail, trial
           </div>
         )}
 
-        {/* Plan card */}
-        <div style={{
-          background: '#182222', border: '1px solid #1F2A2A', borderRadius: 12,
-          padding: '18px 16px', display: 'flex', flexDirection: 'column', gap: 12,
-        }}>
-          <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-            <div style={{ fontSize: 13, fontWeight: 800, color: '#E0F0E0' }}>{PLAN.label}</div>
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 2 }}>
-              <div style={{ display: 'flex', alignItems: 'baseline', gap: 4 }}>
-                <span style={{ fontSize: 28, fontWeight: 900, fontFamily: "'JetBrains Mono', monospace", color: '#E0F0E0' }}>{PLAN.price}</span>
-                <span style={{ fontSize: 12, color: '#4A5959' }}>{PLAN.period}</span>
-              </div>
-              <span style={{ fontSize: 9, fontWeight: 700, color: '#F59E0B', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Introductory price</span>
-            </div>
-          </div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 16px' }}>
-            {PLAN.features.map(f => (
-              <span key={f} style={{ fontSize: 11, color: '#7A8C8C', display: 'flex', alignItems: 'center', gap: 5 }}>
-                <span style={{ color: '#22C55E', fontSize: 13 }}>{'\u2713'}</span>{f}
-              </span>
-            ))}
-          </div>
-        </div>
-
-        {/* Pay with card */}
-        <button
-          onClick={handleCard}
-          disabled={busy}
-          style={{
-            width: '100%', padding: '13px 0', borderRadius: 10, border: 'none',
-            cursor: busy ? 'wait' : 'pointer',
-            background: '#22C55E', color: '#000', fontSize: 14, fontWeight: 800,
-            letterSpacing: '0.02em', transition: 'opacity 0.15s',
-            opacity: busy ? 0.5 : 1,
-          }}
-          onMouseEnter={e => { if (!busy) e.currentTarget.style.opacity = '0.85'; }}
-          onMouseLeave={e => { e.currentTarget.style.opacity = busy ? '0.5' : '1'; }}
-        >
-          {busy ? 'Opening PayPal...' : `Pay with card \u2014 ${PLAN.price}${PLAN.period}`}
-        </button>
-
-        {/* Pay with PayPal */}
-        {showPaypal && (
-          <button
-            onClick={handlePaypal}
-            disabled={busy}
-            style={{
-              width: '100%', padding: '13px 0', borderRadius: 10, border: 'none',
-              cursor: busy ? 'wait' : 'pointer',
-              background: '#FFC439', color: '#000', fontSize: 14, fontWeight: 800,
-              letterSpacing: '0.02em', transition: 'opacity 0.15s',
-              opacity: busy ? 0.5 : 1,
-            }}
-            onMouseEnter={e => { if (!busy) e.currentTarget.style.opacity = '0.85'; }}
-            onMouseLeave={e => { e.currentTarget.style.opacity = busy ? '0.5' : '1'; }}
-          >
-            {busy ? 'Opening PayPal...' : `Pay with PayPal \u2014 ${PLAN.price}${PLAN.period}`}
-          </button>
-        )}
-
-        {/* Error */}
-        {payError && (
-          <div style={{ fontSize: 11, color: '#EF4444', textAlign: 'center' }}>{payError}</div>
-        )}
+        {/* Plan card with payment buttons */}
+        <PlanCard
+          onCard={handleCard}
+          onPaypal={handlePaypal}
+          showPaypal={showPaypal}
+          paypalBusy={paypalBusy}
+          error={payError}
+        />
 
         {/* Chat with Admin */}
         <button
