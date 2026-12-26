@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../../services/supabase';
-import { useAuth } from '../../services/useAuth';
+
 
 /* ── Types ── */
 
@@ -368,12 +368,8 @@ interface BacktestButtonProps {
 }
 
 const BacktestButton: React.FC<BacktestButtonProps> = ({ system, variant = 'tailwind', className }) => {
-  const { role, accessLevel } = useAuth();
   const [open, setOpen] = useState(false);
   const c = P[variant];
-
-  // Only show backtest for trade-level users and admins
-  if (role !== 'admin' && accessLevel !== 'trade') return null;
 
   return (
     <>
