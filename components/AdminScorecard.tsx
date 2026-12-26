@@ -57,7 +57,7 @@ const fmtInt = (v: number | null | undefined) =>
 
 const fmtDollars = (v: number | null | undefined) => {
   if (v == null) return '\u2013';
-  const sign = v >= 0 ? '+' : '';
+  const sign = v >= 0 ? '+' : '-';
   return `${sign}$${Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
 };
 
