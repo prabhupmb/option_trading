@@ -337,7 +337,7 @@ const IronGateMRDashboard: React.FC<DashboardProps> = ({ onExecute, config: cfgP
           {/* Promotion meter (option only) / Paper line (stock) */}
           {isStock ? (
             <div style={{ fontSize: 10, color: C.textMuted, fontStyle: 'italic' }}>
-              {cfg.paperLine ?? `Paper tracking \u00B7 backtest 62.9% win / PF 1.19 \u00B7 ${closedCount} live trade${closedCount !== 1 ? 's' : ''}`}
+              {cfg.paperLine ?? `Paper tracking \u00B7 ${closedCount} live trade${closedCount !== 1 ? 's' : ''}`}
             </div>
           ) : (
             <PromotionMeter promo={livePromo} />
